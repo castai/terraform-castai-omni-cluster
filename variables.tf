@@ -147,6 +147,12 @@ variable "install_omni_connect" {
   default     = false
 }
 
+variable "kubelet_node_role_arn" {
+  description = "AWS IAM role ARN for the external EKS edge-kubelet identity. Required when k8s_provider is eks and install_omni_connect is true. This is not a cluster-provisioning role, VM-provisioning role, or Tilt/WIF role."
+  type        = string
+  default     = null
+}
+
 variable "omni_connect" {
   description = "Omni-Connect chart and networking configuration, required when install_omni_connect is true"
   type = object({
@@ -157,11 +163,12 @@ variable "omni_connect" {
       cluster_agent_image = object({ repository = string, tag = string })
       node_agent_image    = object({ repository = string, tag = string })
     })
-    public_url       = optional(string)
-    cidr             = optional(string, "100.127.0.0/16")
-    cloud_cidrs      = optional(list(string), [])
-    storage_provider = optional(string)
-    virtual_nodes    = optional(bool)
+    public_url            = optional(string)
+    cidr                  = optional(string, "100.127.0.0/16")
+    cloud_cidrs           = optional(list(string), [])
+    storage_provider      = optional(string)
+    virtual_nodes         = optional(bool)
+    workload_identity_aws = optional(bool)
     kubelet_aws = optional(object({
       node_role_arn   = optional(string)
       cluster_name    = optional(string)

@@ -82,6 +82,20 @@ locals {
   storage_provider      = var.storage_provider != null ? var.storage_provider : (var.k8s_provider == "gke" ? "premium-rwo" : (var.k8s_provider == "eks" ? "gp3" : ""))
   loadbalancer_provider = var.loadbalancer_provider != null ? var.loadbalancer_provider : (var.k8s_provider == "gke" ? "gke" : (var.k8s_provider == "eks" ? "external" : (var.k8s_provider == "aks" ? "aks" : "")))
 
+  kubelet_node_role_arn = var.kubelet_node_role_arn != null && trimspace(var.kubelet_node_role_arn) != "" ? var.kubelet_node_role_arn : try(var.omni_connect.kubelet_aws.node_role_arn, null)
+
+  # For a normal EKS omni-connect installation, only the dedicated node role is required.
+  # Other settings are derived and remain independently overrideable through omni_connect.
+  omni_connect = var.omni_connect == null ? null : merge(var.omni_connect, {
+    workload_identity_aws = coalesce(try(var.omni_connect.workload_identity_aws, null), var.k8s_provider == "eks")
+    kubelet_aws = merge(try(var.omni_connect.kubelet_aws, {}), var.k8s_provider == "eks" ? {
+      node_role_arn  = local.kubelet_node_role_arn
+      cluster_name   = coalesce(try(var.omni_connect.kubelet_aws.cluster_name, null), var.cluster_name)
+      serving_signer = coalesce(try(var.omni_connect.kubelet_aws.serving_signer, null), "beta.eks.amazonaws.com/app-serving")
+      node_identity  = coalesce(try(var.omni_connect.kubelet_aws.node_identity, null), true)
+    } : {})
+  })
+
   # Select the appropriate yaml_values based on k8s_provider
   liqo_yaml_values = merge(
     { for v in module.liqo_helm_values_gke : "gke" => v.liqo_yaml_values },
@@ -127,8 +141,8 @@ resource "terraform_data" "omni_connect_configuration" {
     }
 
     precondition {
-      condition     = try(var.omni_connect.kubelet_aws, null) == null || try(trimspace(var.omni_connect.kubelet_aws.node_role_arn), "") != ""
-      error_message = "On EKS, omni_connect.kubelet_aws.node_role_arn must not be empty when this block is supplied."
+      condition     = !var.install_omni_connect || var.k8s_provider != "eks" || (local.kubelet_node_role_arn != null && trimspace(local.kubelet_node_role_arn) != "")
+      error_message = "kubelet_node_role_arn must be non-empty when k8s_provider is eks and install_omni_connect is true. This must identify the purpose-built edge node identity, not a cluster or VM provisioning role."
     }
 
   }
@@ -162,7 +176,13 @@ module "omni_connect" {
   namespace        = local.omni_namespace
   storage_provider = local.storage_provider
   skip_helm        = var.skip_helm
-  omni_connect     = var.omni_connect
+  omni_connect     = local.omni_connect
+  castai = {
+    api_url         = var.api_url
+    organization_id = var.organization_id
+    cluster_id      = var.cluster_id
+    api_key         = var.api_token
+  }
 
   depends_on = [
     kubernetes_namespace_v1.omni,
