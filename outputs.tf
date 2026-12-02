@@ -15,5 +15,9 @@ output "omni_connect_enabled" {
 
 output "omni_connect_release" {
   description = "Direct Helm release metadata for Omni-Connect, or null in GitOps/disabled mode"
-  value       = var.install_omni_connect && !var.skip_helm ? module.omni_connect[0].release : null
+  value = var.install_omni_connect && !var.skip_helm ? {
+    name      = helm_release.omni_connect[0].name
+    namespace = helm_release.omni_connect[0].namespace
+    version   = helm_release.omni_connect[0].version
+  } : null
 }
