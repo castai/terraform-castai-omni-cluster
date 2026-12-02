@@ -84,18 +84,6 @@ locals {
 
   kubelet_node_role_arn = var.kubelet_node_role_arn != null && trimspace(var.kubelet_node_role_arn) != "" ? var.kubelet_node_role_arn : try(var.omni_connect.kubelet_aws.node_role_arn, null)
 
-  # For a normal EKS omni-connect installation, only the dedicated node role is required.
-  # Other settings are derived and remain independently overrideable through omni_connect.
-  omni_connect = var.omni_connect == null ? null : merge(var.omni_connect, {
-    workload_identity_aws = coalesce(try(var.omni_connect.workload_identity_aws, null), var.k8s_provider == "eks")
-    kubelet_aws = merge(try(var.omni_connect.kubelet_aws, {}), var.k8s_provider == "eks" ? {
-      node_role_arn  = local.kubelet_node_role_arn
-      cluster_name   = coalesce(try(var.omni_connect.kubelet_aws.cluster_name, null), var.cluster_name)
-      serving_signer = coalesce(try(var.omni_connect.kubelet_aws.serving_signer, null), "beta.eks.amazonaws.com/app-serving")
-      node_identity  = coalesce(try(var.omni_connect.kubelet_aws.node_identity, null), true)
-    } : {})
-  })
-
   # Select the appropriate yaml_values based on k8s_provider
   liqo_yaml_values = merge(
     { for v in module.liqo_helm_values_gke : "gke" => v.liqo_yaml_values },
@@ -168,24 +156,137 @@ resource "kubernetes_secret_v1" "api_token" {
   depends_on = [kubernetes_namespace_v1.omni]
 }
 
-module "omni_connect" {
-  count  = var.install_omni_connect ? 1 : 0
-  source = "./modules/omni-connect"
+module "omni_connect_eks" {
+  count  = var.install_omni_connect && var.k8s_provider == "eks" ? 1 : 0
+  source = "./modules/omni-connect-eks"
 
-  k8s_provider     = var.k8s_provider
-  namespace        = local.omni_namespace
+  cluster_name          = var.cluster_name
+  kubelet_node_role_arn = var.kubelet_node_role_arn
+  storage_provider      = local.storage_provider
+  omni_connect          = var.omni_connect
+
+  depends_on = [terraform_data.omni_connect_configuration]
+}
+
+module "omni_connect_gke" {
+  count  = var.install_omni_connect && var.k8s_provider == "gke" ? 1 : 0
+  source = "./modules/omni-connect-gke"
+
   storage_provider = local.storage_provider
-  skip_helm        = var.skip_helm
-  omni_connect     = local.omni_connect
-  castai = {
-    api_url         = var.api_url
-    organization_id = var.organization_id
-    cluster_id      = var.cluster_id
-    api_key         = var.api_token
+  omni_connect     = var.omni_connect
+
+  depends_on = [terraform_data.omni_connect_configuration]
+}
+
+locals {
+  omni_connect_provider_helm_values = merge(
+    { for v in module.omni_connect_eks : "eks" => v.helm_values },
+    { for v in module.omni_connect_gke : "gke" => v.helm_values },
+  )
+
+  omni_connect_aks_kubelet_aws = {
+    for key, value in {
+      nodeRoleARN    = try(var.omni_connect.kubelet_aws.node_role_arn, null)
+      clusterName    = try(var.omni_connect.kubelet_aws.cluster_name, null)
+      usernamePrefix = try(var.omni_connect.kubelet_aws.username_prefix, null)
+      servingSigner  = try(var.omni_connect.kubelet_aws.serving_signer, null)
+      rbacGroup      = try(var.omni_connect.kubelet_aws.rbac_group, null)
+      nodeIdentity   = try(var.omni_connect.kubelet_aws.node_identity, null)
+    } : key => value if value != null
   }
 
+  omni_connect_aks_helm_values = {
+    controlPlane = merge(
+      try(trimspace(coalesce(var.omni_connect.storage_provider, local.storage_provider)), "") == "" ? {} : {
+        postgres = {
+          persistence = {
+            storageClass = coalesce(var.omni_connect.storage_provider, local.storage_provider)
+          }
+        }
+      },
+      coalesce(try(var.omni_connect.workload_identity_aws, null), false) ? { workloadIdentity = { aws = true } } : {},
+    )
+    omninet = merge(
+      {
+        virtualNodes          = coalesce(try(var.omni_connect.virtual_nodes, null), false)
+        kubeletProxyTokenAuth = false
+      },
+      length(local.omni_connect_aks_kubelet_aws) == 0 ? {} : { kubeletAWS = local.omni_connect_aks_kubelet_aws },
+    )
+  }
+
+  omni_connect_selected_helm_values = merge(
+    local.omni_connect_aks_helm_values,
+    lookup(local.omni_connect_provider_helm_values, var.k8s_provider, {}),
+  )
+
+  omni_connect_helm_values = var.omni_connect == null ? null : {
+    castai = merge(
+      {
+        apiUrl         = var.api_url
+        organizationID = var.organization_id
+        clusterID      = var.cluster_id
+      },
+      var.omni_connect.use_api_key_secret_ref ? {
+        apiKeySecretRef = local.castai_agent_secret_ref
+        } : {
+        apiKey = var.api_token
+      },
+    )
+    clusterAgent = {
+      image = {
+        repository = var.omni_connect.chart.cluster_agent_image.repository
+        tag        = var.omni_connect.chart.cluster_agent_image.tag
+      }
+    }
+    controlPlane = merge(
+      {
+        publicURL = var.omni_connect.public_url != null ? var.omni_connect.public_url : ""
+        service = {
+          type        = coalesce(try(var.omni_connect.service.type, null), "LoadBalancer")
+          annotations = coalesce(try(var.omni_connect.service.annotations, null), {})
+        }
+      },
+      local.omni_connect_selected_helm_values.controlPlane,
+    )
+    omninet = merge(
+      {
+        cidr = var.omni_connect.cidr
+        nodeAgent = {
+          image = {
+            repository = var.omni_connect.chart.node_agent_image.repository
+            tag        = var.omni_connect.chart.node_agent_image.tag
+          }
+        }
+      },
+      length(var.omni_connect.cloud_cidrs) == 0 ? {} : { cloudCIDRs = join(",", var.omni_connect.cloud_cidrs) },
+      local.omni_connect_selected_helm_values.omninet,
+    )
+  }
+
+  omni_connect_values = var.omni_connect == null ? [] : concat(
+    [yamlencode(local.omni_connect_helm_values)],
+    var.omni_connect.helm_values != null ? [yamlencode(var.omni_connect.helm_values)] : [],
+  )
+}
+
+resource "helm_release" "omni_connect" {
+  count = var.install_omni_connect && !var.skip_helm ? 1 : 0
+
+  name             = "castai-omni-connect"
+  namespace        = local.omni_namespace
+  repository       = var.omni_connect.chart.repository
+  chart            = var.omni_connect.chart.name
+  version          = var.omni_connect.chart.version
+  create_namespace = false
+  cleanup_on_fail  = true
+  wait             = true
+  timeout          = 1200
+
+  values = local.omni_connect_values
+
   depends_on = [
-    kubernetes_namespace_v1.omni,
+    kubernetes_secret_v1.api_token,
     terraform_data.omni_connect_configuration,
   ]
 }
@@ -222,7 +323,7 @@ resource "castai_omni_cluster" "this" {
     pod_cidr           = join(",", local.pod_cidrs)
   }
 
-  depends_on = [helm_release.omni_agent, module.omni_connect]
+  depends_on = [helm_release.omni_agent, helm_release.omni_connect]
 }
 
 # ConfigMap with helm values for GitOps (when skip_helm = true)
@@ -241,13 +342,13 @@ resource "kubernetes_config_map_v1" "helm_values" {
       "values.yaml"           = yamlencode(local.helm_yaml_values)
     },
     var.install_omni_connect ? {
-      "omni-connect.repository"  = module.omni_connect[0].chart.repository
-      "omni-connect.chart"       = module.omni_connect[0].chart.name
-      "omni-connect.version"     = module.omni_connect[0].chart.version
-      "omni-connect-values.yaml" = yamlencode(module.omni_connect[0].helm_values)
+      "omni-connect.repository"  = var.omni_connect.chart.repository
+      "omni-connect.chart"       = var.omni_connect.chart.name
+      "omni-connect.version"     = var.omni_connect.chart.version
+      "omni-connect-values.yaml" = yamlencode(local.omni_connect_helm_values)
     } : {},
-    var.install_omni_connect && module.omni_connect[0].overrides != null ? {
-      "omni-connect-overrides.yaml" = yamlencode(module.omni_connect[0].overrides)
+    var.install_omni_connect && var.omni_connect.helm_values != null ? {
+      "omni-connect-overrides.yaml" = yamlencode(var.omni_connect.helm_values)
     } : {},
   )
 

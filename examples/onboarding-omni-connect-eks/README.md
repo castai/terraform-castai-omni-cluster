@@ -2,6 +2,10 @@
 
 This example performs **only cluster onboarding and omni-connect installation** on an existing EKS cluster. It does not create `EdgeLocation` resources, VMs, IAM roles, EKS access entries, GCP resources, or the legacy `omni-agent` runtime.
 
+For backend-labelled join requests, the module supplies the configured API URL, organization and cluster IDs. By default, Omni-Connect reads the API token from the existing `castai-omni-agent-token` Secret through `castai.apiKeySecretRef`. The plaintext token is not included in the GitOps ConfigMap.
+
+Set `omni_connect.use_api_key_secret_ref = false` to pass the token as `castai.apiKey` instead, without emitting `castai.apiKeySecretRef`. This uses the existing sensitive `castai_api_token` input, but the token is rendered into Helm values and, when `skip_helm = true`, into the GitOps ConfigMap. Protect the Terraform state and ConfigMap accordingly; the default Secret reference is recommended.
+
 ## Required inputs
 
 | Input | Meaning |
