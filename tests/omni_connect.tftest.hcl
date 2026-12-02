@@ -15,6 +15,10 @@ variables {
   service_cidr          = "10.96.0.0/16"
   reserved_subnet_cidrs = ["10.0.0.0/16"]
 
+  # A normal EKS installation supplies only the dedicated node identity role.
+  # Defaults for its other names and identity settings are exercised by run blocks.
+  kubelet_node_role_arn = "arn:iam:role/omni-edge-test"
+
   omni_connect = {
     chart = {
       repository = "oci://registry.example.com/charts"
@@ -221,6 +225,11 @@ run "enabled_aks" {
     condition     = !module.omni_connect[0].helm_values.omninet.virtualNodes && !module.omni_connect[0].helm_values.omninet.kubeletProxyTokenAuth
     error_message = "AKS must not inherit the EKS-specific virtual-node or token-auth settings"
   }
+
+  assert {
+    condition     = !contains(keys(module.omni_connect[0].helm_values.controlPlane), "workloadIdentity")
+    error_message = "AWS workload identity must not be emitted for non-EKS providers by default"
+  }
 }
 
 run "enabled_gitops" {
@@ -276,8 +285,8 @@ run "enabled_gitops" {
   }
 
   assert {
-    condition     = !contains(keys(yamldecode(kubernetes_config_map_v1.helm_values[0].data["omni-connect-values.yaml"]).omninet), "kubeletAWS")
-    error_message = "GitOps and direct installation must share the provider-specific computed values"
+    condition     = yamldecode(kubernetes_config_map_v1.helm_values[0].data["omni-connect-values.yaml"]).omninet.kubeletAWS.clusterName == var.cluster_name
+    error_message = "GitOps must include the same required EKS node identity as a direct installation"
   }
 }
 
@@ -324,6 +333,11 @@ run "enabled_eks_kubelet_aws" {
     condition     = module.omni_connect[0].helm_values.omninet.kubeletAWS.nodeIdentity
     error_message = "The optional node identity setting must be propagated"
   }
+
+  assert {
+    condition     = module.omni_connect[0].helm_values.controlPlane.workloadIdentity.aws
+    error_message = "EKS must enable AWS workload identity by default"
+  }
 }
 
 run "enabled_missing_node_agent_repository" {
@@ -361,11 +375,46 @@ run "enabled_null_configuration" {
   expect_failures = [terraform_data.omni_connect_configuration]
 }
 
+run "enabled_eks_default_node_identity" {
+  command = plan
+
+  variables {
+    install_omni_connect  = true
+    kubelet_node_role_arn = "arn:iam:role/simple-eks-user"
+  }
+
+  assert {
+    condition     = nonsensitive(module.omni_connect[0].helm_values.omninet.kubeletAWS.nodeRoleARN) == "arn:iam:role/simple-eks-user"
+    error_message = "The simple EKS kubelet_node_role_arn input must be propagated"
+  }
+
+  assert {
+    condition     = nonsensitive(module.omni_connect[0].helm_values.omninet.kubeletAWS.clusterName) == var.cluster_name
+    error_message = "The EKS cluster name must be derived from the existing required input"
+  }
+
+  assert {
+    condition     = nonsensitive(module.omni_connect[0].helm_values.omninet.kubeletAWS.nodeIdentity)
+    error_message = "Node identity must default to true for EKS omni-connect"
+  }
+
+  assert {
+    condition     = nonsensitive(module.omni_connect[0].helm_values.omninet.kubeletAWS.servingSigner) == "beta.eks.amazonaws.com/app-serving"
+    error_message = "The standard EKS serving signer must be derived automatically"
+  }
+
+  assert {
+    condition     = nonsensitive(module.omni_connect[0].helm_values.controlPlane.workloadIdentity.aws)
+    error_message = "AWS workload identity must be derived automatically for EKS"
+  }
+}
+
 run "enabled_missing_aws_role" {
   command = plan
 
   variables {
-    install_omni_connect = true
+    install_omni_connect  = true
+    kubelet_node_role_arn = ""
     omni_connect = {
       chart = {
         repository = "oci://registry.example.com/charts"
@@ -525,7 +574,17 @@ run "enabled_eks_role_only" {
   }
 
   assert {
-    condition     = !contains(keys(module.omni_connect[0].helm_values.omninet.kubeletAWS), "clusterName") && !contains(keys(module.omni_connect[0].helm_values.omninet.kubeletAWS), "usernamePrefix")
+    condition     = module.omni_connect[0].helm_values.omninet.kubeletAWS.clusterName == var.cluster_name
+    error_message = "clusterName must be derived while usernamePrefix stays omitted unless explicitly supplied"
+  }
+
+  assert {
+    condition     = !contains(keys(module.omni_connect[0].helm_values.omninet.kubeletAWS), "usernamePrefix")
     error_message = "Optional kubelet_aws fields must not be emitted as empty strings"
+  }
+
+  assert {
+    condition     = nonsensitive(module.omni_connect[0].helm_values.omninet.kubeletAWS.nodeIdentity) == false
+    error_message = "An explicitly supplied legacy kubelet_aws block preserves its default node_identity=false; only the derived standard configuration enables it"
   }
 }

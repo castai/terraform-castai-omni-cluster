@@ -44,6 +44,11 @@ locals {
             annotations = local.service_annotations
           }
         },
+        try(var.omni_connect.workload_identity_aws, false) ? {
+          workloadIdentity = {
+            aws = true
+          }
+        } : {},
         try(trimspace(local.storage_provider), "") == "" ? {} : {
           postgres = {
             persistence = {
