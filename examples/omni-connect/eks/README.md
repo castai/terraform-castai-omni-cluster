@@ -83,6 +83,38 @@ template when matching unschedulable workloads require them.
 Use the `castai_cluster_id`, `edge_location_id`, and
 `edge_node_template_name` Terraform outputs to find the objects in CAST AI.
 
+### Native-edge CPU workload
+
+The `omni-edge-cpu` Deployment starts one busy-loop CPU container with a `500m`
+CPU request. Its node selector is:
+
+```yaml
+omni.cast.ai/edge-location-name: <edge_location_name output>
+```
+
+The first pod remains Pending until CAST AI provisions a native edge from the
+matching node template. Watch the workload and the autoscaled edge nodes:
+
+```sh
+kubectl -n omni-demo get pods -l app=omni-edge-cpu -w
+
+EDGE_LOCATION_NAME=$(terraform output -raw edge_location_name)
+kubectl get nodes -l "omni.cast.ai/edge-location-name=$EDGE_LOCATION_NAME" -w
+```
+
+Increase the replica count to add pending CPU requests and exercise scale-out:
+
+```sh
+kubectl -n omni-demo scale deployment/omni-edge-cpu --replicas=8
+```
+
+Scale it back to exercise empty-node scale-down (configured with a 300-second
+delay):
+
+```sh
+kubectl -n omni-demo scale deployment/omni-edge-cpu --replicas=1
+```
+
 ## Teardown
 
 ```sh

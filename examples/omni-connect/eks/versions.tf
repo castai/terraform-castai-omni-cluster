@@ -153,3 +153,8 @@ output "edge_node_template_name" {
   description = "Node template used to autoscale native omni-connect edges"
   value       = castai_node_template.omni_edge.name
 }
+
+output "edge_location_name" {
+  description = "Edge location name used by the omni.cast.ai/edge-location-name node selector"
+  value       = module.castai_edge_location.edge_location_name
+}
