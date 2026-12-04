@@ -1,8 +1,7 @@
 locals {
-  kubelet_node_role_arn = var.kubelet_node_role_arn != null && trimspace(var.kubelet_node_role_arn) != "" ? var.kubelet_node_role_arn : try(var.omni_connect.kubelet_aws.node_role_arn, null)
   kubelet_aws = {
     for key, value in {
-      nodeRoleARN    = local.kubelet_node_role_arn
+      nodeRoleARN    = var.kubelet_node_role_arn
       clusterName    = coalesce(try(var.omni_connect.kubelet_aws.cluster_name, null), var.cluster_name)
       usernamePrefix = try(var.omni_connect.kubelet_aws.username_prefix, null)
       servingSigner  = coalesce(try(var.omni_connect.kubelet_aws.serving_signer, null), "beta.eks.amazonaws.com/app-serving")

@@ -161,9 +161,11 @@ module "omni_connect_eks" {
   source = "./modules/omni-connect-eks"
 
   cluster_name          = var.cluster_name
-  kubelet_node_role_arn = var.kubelet_node_role_arn
+  kubelet_node_role_arn = local.kubelet_node_role_arn
   storage_provider      = local.storage_provider
-  omni_connect          = var.omni_connect
+  omni_connect = { for key, value in var.omni_connect : key => value
+    if contains(["storage_provider", "virtual_nodes", "workload_identity_aws", "kubelet_aws"], key)
+  }
 
   depends_on = [terraform_data.omni_connect_configuration]
 }
@@ -173,7 +175,9 @@ module "omni_connect_gke" {
   source = "./modules/omni-connect-gke"
 
   storage_provider = local.storage_provider
-  omni_connect     = var.omni_connect
+  omni_connect = { for key, value in var.omni_connect : key => value
+    if contains(["storage_provider", "virtual_nodes"], key)
+  }
 
   depends_on = [terraform_data.omni_connect_configuration]
 }
