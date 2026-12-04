@@ -1,14 +1,22 @@
 terraform {
-  required_version = ">= 1.5"
+  required_version = ">= 1.9"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 5.0"
+      version = ">= 6.23.0, < 7.0.0"
+    }
+    castai = {
+      source  = "castai/castai"
+      version = "~> 9.27.0"
     }
     helm = {
       source  = "hashicorp/helm"
-      version = "~> 2.16"
+      version = ">= 3.1.0, < 4.0.0"
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5"
     }
     tls = {
       source  = "hashicorp/tls"
@@ -35,12 +43,17 @@ provider "aws" {
   region = var.edge_region
 }
 
+provider "castai" {
+  api_token = var.castai_api_token
+  api_url   = var.castai_api_url
+}
+
 provider "helm" {
-  kubernetes {
+  kubernetes = {
     host                   = aws_eks_cluster.omni.endpoint
     cluster_ca_certificate = base64decode(aws_eks_cluster.omni.certificate_authority[0].data)
 
-    exec {
+    exec = {
       api_version = "client.authentication.k8s.io/v1beta1"
       command     = "aws"
       # --output json: the CLI's table formatter breaks exec plugins.
@@ -84,13 +97,25 @@ variable "edge_instance_type" {
 variable "chart_version" {
   description = "omni-connect chart version in the demo registry"
   type        = string
-  default     = "1.0.12"
+  default     = "1.100.7-1"
 }
 
 variable "registry" {
   description = "OCI registry the omni-connect chart and images live in"
   type        = string
   default     = "us-central1-docker.pkg.dev/localenv-andzej/omninet"
+}
+
+variable "castai_api_token" {
+  description = "CAST AI API token used to onboard the cluster and configure autoscaling"
+  type        = string
+  sensitive   = true
+}
+
+variable "castai_api_url" {
+  description = "CAST AI API URL"
+  type        = string
+  default     = "https://api.cast.ai"
 }
 
 data "aws_caller_identity" "current" {}
@@ -112,4 +137,24 @@ output "ssh_commands" {
 
 output "greetings_bucket" {
   value = aws_s3_bucket.greetings.id
+}
+
+output "castai_cluster_id" {
+  description = "CAST AI cluster ID created during EKS onboarding"
+  value       = module.castai_eks_cluster.cluster_id
+}
+
+output "edge_location_id" {
+  description = "Native CAST AI edge location in the edge region"
+  value       = module.castai_edge_location.edge_location_id
+}
+
+output "edge_node_template_name" {
+  description = "Node template used to autoscale native omni-connect edges"
+  value       = castai_node_template.omni_edge.name
+}
+
+output "edge_location_name" {
+  description = "Edge location name used by the omni.cast.ai/edge-location-name node selector"
+  value       = module.castai_edge_location.edge_location_name
 }

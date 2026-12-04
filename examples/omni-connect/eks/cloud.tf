@@ -114,7 +114,7 @@ resource "aws_eks_cluster" "omni" {
 }
 
 locals {
-  caller_arn = data.aws_caller_identity.current.arn
+  caller_arn        = data.aws_caller_identity.current.arn
   creator_principal = can(regex("assumed-role", local.caller_arn)) ? "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/aws-reserved/sso.amazonaws.com/${regex("assumed-role/([^/]+)", local.caller_arn)[0]}" : local.caller_arn
 }
 
@@ -160,7 +160,7 @@ resource "aws_iam_role" "edge" {
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = {
-          "${replace(aws_eks_cluster.omni.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:castai-omni:omni-edge-bootstrap"
+          "${replace(aws_eks_cluster.omni.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:${local.ns}:omni-edge-bootstrap"
         }
       }
     }]
@@ -411,30 +411,32 @@ resource "helm_release" "lbc" {
   chart      = "aws-load-balancer-controller"
   version    = "1.13.2"
 
-  set {
-    name  = "clusterName"
-    value = aws_eks_cluster.omni.name
-  }
-  set {
-    name  = "region"
-    value = var.region
-  }
-  set {
-    name  = "vpcId"
-    value = aws_vpc.omni.id
-  }
-  set {
-    name  = "serviceAccount.create"
-    value = "true"
-  }
-  set {
-    name  = "serviceAccount.name"
-    value = "aws-load-balancer-controller"
-  }
-  set {
-    name  = "serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn"
-    value = aws_iam_role.lbc.arn
-  }
+  set = [
+    {
+      name  = "clusterName"
+      value = aws_eks_cluster.omni.name
+    },
+    {
+      name  = "region"
+      value = var.region
+    },
+    {
+      name  = "vpcId"
+      value = aws_vpc.omni.id
+    },
+    {
+      name  = "serviceAccount.create"
+      value = "true"
+    },
+    {
+      name  = "serviceAccount.name"
+      value = "aws-load-balancer-controller"
+    },
+    {
+      name  = "serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn"
+      value = aws_iam_role.lbc.arn
+    },
+  ]
 
   depends_on = [aws_iam_role_policy.lbc, aws_eks_addon.coredns, aws_eks_access_policy_association.creator]
 }

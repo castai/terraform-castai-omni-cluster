@@ -2,20 +2,27 @@
 
 ## Prerequisites
 
-- `terraform` >= 1.5
+- `terraform` >= 1.9
 - `aws` authenticated (`aws sso login` or credentials)
-- `kubectl`, `ssh` and `helm` (for the controller chart) on your PATH
+- `kubectl`, `ssh`, `curl` and `helm` (for the controller chart) on your PATH
+- A CAST AI API token with permission to onboard clusters and manage autoscaling
+- A default VPC in the edge region for the manually joined VM
 
 ## Run
 
 ```sh
+export TF_VAR_castai_api_token="<cast-ai-api-token>"
+
 terraform init
 terraform apply
 ```
 
-The apply creates everything, joins the edge VM (watch for `running the join
-command on the edge VM...`) and deploys the demo workload. It takes roughly
-20-30 minutes, most of it the EKS cluster and nodegroup.
+Set `TF_VAR_castai_api_url` as well when using a non-production CAST AI API.
+The apply creates the EKS cluster and its networking, onboards it to CAST AI
+with autoscaling enabled, installs omni-connect, registers a native edge
+location and its node template, joins the manual edge VM (watch for `running
+the join command on the edge VM...`), and deploys the demo workload. It takes
+roughly 20-30 minutes, most of it the EKS cluster and nodegroup.
 
 ## Inspect
 
@@ -58,6 +65,55 @@ kgp -n omni-demo
 NAME                               READY   STATUS    RESTARTS   AGE   IP            NODE                         NOMINATED NODE   READINESS GATES
 greeting-reader-7697cc86d7-svh2f   1/1     Running   0          13m   100.127.3.2   ip-172-31-194-10             <none>           <none>
 greeting-writer-86bfdbc8b5-kfqz5   1/1     Running   0          13m   10.40.1.140   ip-10-40-1-29.ec2.internal   <none>           <none>
+```
+
+### CAST AI autoscaling
+
+The example creates a default EKS node configuration for cloud nodes and an
+`omni-connect-edge` node template. The template has on-demand autoscaling
+enabled and explicitly references both the native edge location in
+`var.edge_region` and its Ubuntu 24.04 edge configuration.
+
+The native edge location uses its own private subnets and NAT in the edge
+region, with the same Ubuntu AMI as the manual edge VM. The manual VM remains
+in the default VPC, follows the original SSH join flow, and is not itself
+autoscaled; CAST AI provisions additional native edge VMs through the node
+template when matching unschedulable workloads require them.
+
+Use the `castai_cluster_id`, `edge_location_id`, and
+`edge_node_template_name` Terraform outputs to find the objects in CAST AI.
+
+### Native-edge CPU workload
+
+The `omni-edge-cpu` Deployment starts one busy-loop CPU container with a `500m`
+CPU request. Its node selector is:
+
+```yaml
+scheduling.cast.ai/node-template: <edge_node_template_name output>
+omni.cast.ai/edge-location-name: <edge_location_name output>
+```
+
+The first pod remains Pending until CAST AI provisions a native edge from the
+matching node template. Watch the workload and the autoscaled edge nodes:
+
+```sh
+kubectl -n omni-demo get pods -l app=omni-edge-cpu -w
+
+EDGE_LOCATION_NAME=$(terraform output -raw edge_location_name)
+kubectl get nodes -l "omni.cast.ai/edge-location-name=$EDGE_LOCATION_NAME" -w
+```
+
+Increase the replica count to add pending CPU requests and exercise scale-out:
+
+```sh
+kubectl -n omni-demo scale deployment/omni-edge-cpu --replicas=8
+```
+
+Scale it back to exercise empty-node scale-down (configured with a 300-second
+delay):
+
+```sh
+kubectl -n omni-demo scale deployment/omni-edge-cpu --replicas=1
 ```
 
 ## Teardown

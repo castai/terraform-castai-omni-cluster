@@ -1,5 +1,5 @@
 locals {
-  ns = "castai-omni"
+  ns = "castai-agent"
 }
 
 resource "local_file" "kubeconfig" {
@@ -39,13 +39,19 @@ resource "helm_release" "omni" {
   create_namespace = true
   wait             = true
   wait_for_jobs    = true
-  timeout = 900
+  timeout          = 900
 
   repository = "oci://${var.registry}"
   chart      = "omni-connect"
   version    = var.chart_version
 
   values = [yamlencode({
+    castai = {
+      apiUrl         = var.castai_api_url
+      organizationID = module.castai_eks_cluster.organization_id
+      clusterID      = module.castai_eks_cluster.cluster_id
+      apiKey         = var.castai_api_token
+    }
     clusterAgent = {
       image = { repository = "${var.registry}/omni-cluster-agent", tag = var.chart_version }
     }
@@ -110,6 +116,7 @@ module "edge_join" {
   kubeconfig_path  = abspath(local_file.kubeconfig.filename)
   ssh_key_path     = abspath(local_file.edge_ssh_key.filename)
   known_hosts_path = "${path.module}/.edge_known_hosts"
+  namespace = local.ns
 
   dependencies = [
     helm_release.omni.id,
