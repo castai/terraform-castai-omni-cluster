@@ -165,7 +165,7 @@ run "enabled_eks" {
   }
 
   assert {
-    condition     = output.omni_connect_release.namespace == "castai-agent"
+    condition     = output.omni_connect_release.namespace == "castai-omni"
     error_message = "Omni-Connect must use the standard CAST AI component namespace by default"
   }
 }
@@ -244,6 +244,52 @@ run "enabled_aks" {
   assert {
     condition     = !contains(keys(yamldecode(helm_release.omni_connect[0].values[0]).controlPlane), "workloadIdentity")
     error_message = "AWS workload identity must not be emitted for non-EKS providers by default"
+  }
+}
+
+run "enabled_aks_kubelet_aws" {
+  command = plan
+
+  variables {
+    k8s_provider         = "aks"
+    install_omni_connect = true
+    omni_connect = {
+      chart = {
+        repository = "oci://registry.example.com/charts"
+        version    = "0.1.0-test"
+        cluster_agent_image = {
+          repository = "registry.example.com/castai/omni-cluster-agent"
+          tag        = "0.1.0-test"
+        }
+        node_agent_image = {
+          repository = "registry.example.com/castai/omni-node-agent"
+          tag        = "0.1.0-test"
+        }
+      }
+      kubelet_aws = {
+        node_role_arn   = "arn:iam:role/omni-edge-test"
+        cluster_name    = "legacy-aks-cluster"
+        username_prefix = "system:node:"
+        serving_signer  = "example.com/serving"
+        rbac_group      = "system:nodes"
+        node_identity   = true
+      }
+    }
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.omni_connect[0].values[0]).omninet.kubeletAWS.nodeRoleARN == "arn:iam:role/omni-edge-test"
+    error_message = "AKS must preserve an explicitly configured kubelet AWS role"
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.omni_connect[0].values[0]).omninet.kubeletAWS.clusterName == "legacy-aks-cluster"
+    error_message = "AKS must preserve the explicit kubelet AWS cluster name"
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.omni_connect[0].values[0]).omninet.kubeletAWS.nodeIdentity
+    error_message = "AKS must preserve explicit kubelet AWS node identity"
   }
 }
 

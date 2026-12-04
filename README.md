@@ -83,9 +83,10 @@ If you supply `omni_connect.helm_values`, the GitOps ConfigMap also includes `om
 
 ### State migration for existing Omni-Connect installations
 
-The Omni-Connect Helm release moved from the generic child module to the root module. Before applying this version to an existing installation, move its state address to avoid recreating the release:
+The Omni-Connect Helm release moved from the generic child module to the root module. Before applying this version to an existing installation with `install_omni_connect = true` and `skip_helm = false`, confirm the old address and move it to avoid recreating the release:
 
 ```sh
+terraform state list 'module.omni_connect[0].helm_release.omni_connect[0]'
 terraform state mv 'module.omni_connect[0].helm_release.omni_connect[0]' 'helm_release.omni_connect[0]'
 ```
 

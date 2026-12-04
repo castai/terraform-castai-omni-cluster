@@ -4,9 +4,13 @@ variable "cluster_name" {
 }
 
 variable "kubelet_node_role_arn" {
-  description = "AWS IAM role ARN for the external EKS edge-kubelet identity"
+  description = "Resolved AWS IAM role ARN for the external EKS edge-kubelet identity"
   type        = string
-  default     = null
+
+  validation {
+    condition     = trimspace(var.kubelet_node_role_arn) != ""
+    error_message = "kubelet_node_role_arn must be non-empty."
+  }
 }
 
 variable "storage_provider" {
