@@ -97,7 +97,7 @@ variable "edge_instance_type" {
 variable "chart_version" {
   description = "omni-connect chart version in the demo registry"
   type        = string
-  default     = "1.100.5"
+  default     = "1.100.7"
 }
 
 variable "registry" {
