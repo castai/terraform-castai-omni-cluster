@@ -23,6 +23,16 @@ module "edge" {
   ]
 }
 
+data "aws_availability_zones" "edge" {
+  provider = aws.edge
+  state    = "available"
+}
+
 locals {
   edges = module.edge.edges
+  edge_location_zones = slice(
+    data.aws_availability_zones.edge.names,
+    0,
+    min(2, length(data.aws_availability_zones.edge.names)),
+  )
 }

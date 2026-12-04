@@ -8,3 +8,8 @@ output "edges" {
     }
   ]
 }
+
+output "image_id" {
+  description = "Ubuntu AMI used by the manual edge VMs and native edge configuration"
+  value       = data.aws_ami.ubuntu.id
+}

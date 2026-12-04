@@ -39,7 +39,7 @@ resource "helm_release" "omni" {
   create_namespace = true
   wait             = true
   wait_for_jobs    = true
-  timeout = 900
+  timeout          = 900
 
   repository = "oci://${var.registry}"
   chart      = "omni-connect"
