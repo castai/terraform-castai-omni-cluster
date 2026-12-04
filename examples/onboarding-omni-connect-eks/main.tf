@@ -35,6 +35,7 @@ module "castai_omni_cluster" {
   loadbalancer_provider = var.loadbalancer_provider
   skip_helm             = var.skip_helm
 
-  install_omni_connect = true
-  omni_connect         = var.omni_connect
+  install_omni_connect  = true
+  kubelet_node_role_arn = var.kubelet_node_role_arn
+  omni_connect          = var.omni_connect
 }
