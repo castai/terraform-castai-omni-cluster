@@ -1,5 +1,5 @@
 locals {
-  ns = "castai-omni"
+  ns = "castai-agent"
 }
 
 resource "local_file" "kubeconfig" {
@@ -46,8 +46,6 @@ resource "helm_release" "omni" {
   version    = var.chart_version
 
   values = [yamlencode({
-    # Enables backend-labelled join commands for autoscaled native edges.
-    # The chart creates a dedicated Secret with CASTAI_AGENT_TOKEN when apiKey is set.
     castai = {
       apiUrl         = var.castai_api_url
       organizationID = module.castai_eks_cluster.organization_id
@@ -118,6 +116,7 @@ module "edge_join" {
   kubeconfig_path  = abspath(local_file.kubeconfig.filename)
   ssh_key_path     = abspath(local_file.edge_ssh_key.filename)
   known_hosts_path = "${path.module}/.edge_known_hosts"
+  namespace = local.ns
 
   dependencies = [
     helm_release.omni.id,

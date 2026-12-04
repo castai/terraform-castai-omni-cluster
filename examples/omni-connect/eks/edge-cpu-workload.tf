@@ -60,5 +60,5 @@ resource "null_resource" "edge_cpu_workload" {
     EOT
   }
 
-  depends_on = [null_resource.demo, castai_node_template.omni_edge]
+  depends_on = [castai_node_template.omni_edge]
 }

@@ -160,7 +160,7 @@ resource "aws_iam_role" "edge" {
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = {
-          "${replace(aws_eks_cluster.omni.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:castai-omni:omni-edge-bootstrap"
+          "${replace(aws_eks_cluster.omni.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:${local.ns}:omni-edge-bootstrap"
         }
       }
     }]
