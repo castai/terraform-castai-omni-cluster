@@ -164,11 +164,12 @@ resource "castai_node_template" "omni_edge" {
     edge_config_id   = module.castai_edge_location.edge_configuration_ids["default"]
   }
 
+  # constraints.azs is validated against the main EKS region, not edge regions.
+  # Native edge placement is constrained by module.castai_edge_location.zones.
   constraints {
     on_demand     = true
     spot          = false
     architectures = ["amd64"]
-    azs           = local.edge_location_zones
     min_cpu       = 2
     max_cpu       = 8
     min_memory    = 4096
