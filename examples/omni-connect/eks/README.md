@@ -89,6 +89,7 @@ The `omni-edge-cpu` Deployment starts one busy-loop CPU container with a `500m`
 CPU request. Its node selector is:
 
 ```yaml
+scheduling.cast.ai/node-template: <edge_node_template_name output>
 omni.cast.ai/edge-location-name: <edge_location_name output>
 ```
 

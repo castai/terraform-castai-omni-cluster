@@ -46,6 +46,14 @@ resource "helm_release" "omni" {
   version    = var.chart_version
 
   values = [yamlencode({
+    # Enables backend-labelled join commands for autoscaled native edges.
+    # The chart creates a dedicated Secret with CASTAI_AGENT_TOKEN when apiKey is set.
+    castai = {
+      apiUrl         = var.castai_api_url
+      organizationID = module.castai_eks_cluster.organization_id
+      clusterID      = module.castai_eks_cluster.cluster_id
+      apiKey         = var.castai_api_token
+    }
     clusterAgent = {
       image = { repository = "${var.registry}/omni-cluster-agent", tag = var.chart_version }
     }
