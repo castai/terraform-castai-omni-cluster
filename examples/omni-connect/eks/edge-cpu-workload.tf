@@ -5,6 +5,7 @@ locals {
 resource "null_resource" "edge_cpu_workload" {
   triggers = {
     edge_location_name = module.castai_edge_location.edge_location_name
+    node_template_name = castai_node_template.omni_edge.name
   }
 
   provisioner "local-exec" {
@@ -31,6 +32,7 @@ resource "null_resource" "edge_cpu_workload" {
               app: ${local.edge_cpu_workload_name}
           spec:
             nodeSelector:
+              scheduling.cast.ai/node-template: ${castai_node_template.omni_edge.name}
               omni.cast.ai/edge-location-name: ${module.castai_edge_location.edge_location_name}
             tolerations:
               - key: omni.cast.ai/edge
