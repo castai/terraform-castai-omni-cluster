@@ -111,6 +111,15 @@ run "enabled_eks" {
   }
 
   assert {
+    condition = (
+      module.omni_connect[0].helm_values.controlPlane.service.annotations["service.beta.kubernetes.io/aws-load-balancer-scheme"] == "internet-facing" &&
+      module.omni_connect[0].helm_values.controlPlane.service.annotations["service.beta.kubernetes.io/aws-load-balancer-type"] == "external" &&
+      module.omni_connect[0].helm_values.controlPlane.service.annotations["service.beta.kubernetes.io/aws-load-balancer-nlb-target-type"] == "ip"
+    )
+    error_message = "EKS must default the public control plane to an internet-facing NLB with IP targets"
+  }
+
+  assert {
     condition     = module.omni_connect[0].helm_values.omninet.virtualNodes && module.omni_connect[0].helm_values.omninet.kubeletProxyTokenAuth
     error_message = "EKS must use virtual nodes and kubelet proxy token authentication"
   }
@@ -182,6 +191,11 @@ run "enabled_gke" {
     condition     = !module.omni_connect[0].helm_values.omninet.virtualNodes && !module.omni_connect[0].helm_values.omninet.kubeletProxyTokenAuth
     error_message = "GKE must not inherit the EKS-specific virtual-node or token-auth settings"
   }
+
+  assert {
+    condition     = length(module.omni_connect[0].helm_values.controlPlane.service.annotations) == 0
+    error_message = "GKE must not inherit the EKS-specific load-balancer annotations"
+  }
 }
 
 run "enabled_aks" {
@@ -200,6 +214,11 @@ run "enabled_aks" {
   assert {
     condition     = !module.omni_connect[0].helm_values.omninet.virtualNodes && !module.omni_connect[0].helm_values.omninet.kubeletProxyTokenAuth
     error_message = "AKS must not inherit the EKS-specific virtual-node or token-auth settings"
+  }
+
+  assert {
+    condition     = length(module.omni_connect[0].helm_values.controlPlane.service.annotations) == 0
+    error_message = "AKS must not inherit the EKS-specific load-balancer annotations"
   }
 }
 

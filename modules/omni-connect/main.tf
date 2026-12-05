@@ -15,9 +15,20 @@ locals {
     } : key => value if value != null
   }
 
-  cloud_cidrs         = try(var.omni_connect.cloud_cidrs, null) != null ? var.omni_connect.cloud_cidrs : []
-  service_type        = try(var.omni_connect.service.type, null) != null ? var.omni_connect.service.type : "LoadBalancer"
-  service_annotations = try(var.omni_connect.service.annotations, null) != null ? var.omni_connect.service.annotations : {}
+  cloud_cidrs  = try(var.omni_connect.cloud_cidrs, null) != null ? var.omni_connect.cloud_cidrs : []
+  service_type = try(var.omni_connect.service.type, null) != null ? var.omni_connect.service.type : "LoadBalancer"
+
+  # The AWS Load Balancer Controller creates an internal NLB unless explicitly
+  # told otherwise. Remote edges need a public script and control-plane URL.
+  eks_service_annotations = {
+    "service.beta.kubernetes.io/aws-load-balancer-scheme"          = "internet-facing"
+    "service.beta.kubernetes.io/aws-load-balancer-type"            = "external"
+    "service.beta.kubernetes.io/aws-load-balancer-nlb-target-type" = "ip"
+  }
+  service_annotations = merge(
+    var.k8s_provider == "eks" ? local.eks_service_annotations : {},
+    coalesce(try(var.omni_connect.service.annotations, null), {}),
+  )
 
   helm_values = {
     clusterAgent = {

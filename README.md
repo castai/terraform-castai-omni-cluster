@@ -69,7 +69,9 @@ omni_connect = {
 
 When `skip_helm = true`, the module does not install the release. Instead, the existing GitOps ConfigMap additionally includes `omni-connect.repository`, `omni-connect.chart`, `omni-connect.version`, and `omni-connect-values.yaml` when this option is enabled. These keys are absent when it is disabled.
 
-If you supply `omni_connect.helm_values`, the GitOps ConfigMap also includes `omni-connect-overrides.yaml`. Apply it after `omni-connect-values.yaml`, in the same order as the direct Helm installation, so it takes precedence over the computed defaults. Use the optional `service.type` and `service.annotations` fields for an internal load balancer rather than overriding every control-plane setting manually.
+If you supply `omni_connect.helm_values`, the GitOps ConfigMap also includes `omni-connect-overrides.yaml`. Apply it after `omni-connect-values.yaml`, in the same order as the direct Helm installation, so it takes precedence over the computed defaults. Use the optional `service.type` and `service.annotations` fields to customize the service.
+
+On EKS, the control plane defaults to an internet-facing NLB managed by the AWS Load Balancer Controller with IP targets. Join scripts and the control-plane URL must be reachable from remote edges; the AWS Load Balancer Controller otherwise creates an internal NLB. Explicit `service.annotations` are merged over these defaults, so setting a custom annotation such as `service.beta.kubernetes.io/aws-load-balancer-scheme: internal` still works. GKE and AKS are unaffected.
 
 ## Usage
 
