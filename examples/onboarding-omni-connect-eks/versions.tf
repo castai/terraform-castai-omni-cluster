@@ -4,7 +4,11 @@ terraform {
   required_providers {
     castai = {
       source  = "castai/castai"
-      version = ">= 8.39.1"
+      version = ">= 9.24.0, < 10.0.0"
+    }
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 6.23.0"
     }
     helm = {
       source  = "hashicorp/helm"
@@ -15,8 +19,4 @@ terraform {
       version = ">= 2.35.0"
     }
   }
-}
-
-provider "castai" {
-  api_token = var.castai_api_token
 }

@@ -67,16 +67,18 @@ variable "omni_connect" {
   type = object({
     chart = object({
       repository          = string
-      name                = optional(string)
+      name                = optional(string, "omni-connect")
       version             = string
       cluster_agent_image = object({ repository = string, tag = string })
       node_agent_image    = object({ repository = string, tag = string })
     })
-    public_url       = optional(string)
-    cidr             = optional(string)
-    cloud_cidrs      = optional(list(string), [])
-    storage_provider = optional(string)
-    virtual_nodes    = optional(bool, true)
+    public_url             = optional(string)
+    use_api_key_secret_ref = optional(bool, true)
+    cidr                   = optional(string, "100.127.0.0/16")
+    cloud_cidrs            = optional(list(string), [])
+    storage_provider       = optional(string)
+    virtual_nodes          = optional(bool)
+    workload_identity_aws  = optional(bool)
     kubelet_aws = optional(object({
       node_role_arn   = optional(string)
       cluster_name    = optional(string)
@@ -91,4 +93,14 @@ variable "omni_connect" {
     }))
     helm_values = optional(any)
   })
+}
+
+variable "kubelet_node_role_arn" {
+  description = "AWS IAM role ARN used by the external edge Kubelets. Required for this EKS onboarding example."
+  type        = string
+
+  validation {
+    condition     = trimspace(var.kubelet_node_role_arn) != ""
+    error_message = "kubelet_node_role_arn is required for EKS omni-connect node identity."
+  }
 }
