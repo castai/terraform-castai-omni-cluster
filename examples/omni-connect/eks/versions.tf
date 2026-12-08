@@ -109,25 +109,25 @@ variable "edge_instance_type" {
 variable "chart_version" {
   description = "omni-connect Helm chart version"
   type        = string
-  default     = "1.100.7-1"
+  default     = "0.0.0-ci.412cc831"
 }
 
 variable "image_tag" {
   description = "omni-cluster-agent / omni-node-agent image tag (defaults to chart_version)"
   type        = string
-  default     = null
+  default     = "0.0.0-ci.412cc831"
 }
 
 variable "registry" {
   description = "OCI registry path for the omni-connect chart (without oci://)"
   type        = string
-  default     = "us-central1-docker.pkg.dev/localenv-andzej/omninet"
+  default     = "us-central1-docker.pkg.dev/cicd-master-oxk5/helm-charts-public"
 }
 
 variable "image_registry" {
   description = "Container registry for omni-cluster-agent / omni-node-agent (defaults to registry)"
   type        = string
-  default     = null
+  default     = "ghcr.io/castai/images"
 }
 
 variable "castai_api_token" {
