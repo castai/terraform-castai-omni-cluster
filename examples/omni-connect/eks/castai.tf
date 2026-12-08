@@ -74,12 +74,7 @@ module "castai_eks_cluster" {
     }
 
     cluster_limits = {
-      enabled = true
-      cpu = {
-        min_cores = 1
-        # Headroom for multi-GPU / large g7e/p5 edge nodes.
-        max_cores = 128
-      }
+      enabled = false
     }
   }
 

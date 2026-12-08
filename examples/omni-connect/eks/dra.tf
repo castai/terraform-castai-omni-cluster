@@ -151,7 +151,7 @@ resource "castai_node_template" "spot_only_main_and_edge" {
     burstable_instances = "disabled"
 
     instance_families {
-      include = ["g5", "g6", "g7", "g7e"]
+      include = ["g5", "g6"]
     }
   }
 
