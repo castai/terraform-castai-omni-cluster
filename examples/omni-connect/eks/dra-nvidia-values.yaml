@@ -3,6 +3,9 @@
 # Kubelet plugin MUST select nvidia.com/gpu.dra=true.
 # Cast often sets nvidia.com/gpu.present=false on DRA nodes (no classic device plugin);
 # requiring present=true leaves Desired=0 and ResourceClaims pending.
+#
+# MIG on Omni edges is configured at boot (edge-mig-userdata.sh), so the plugin does
+# not wait on nvidia.com/mig.config.state from GPU Operator mig-manager.
 resources.gpus.enabled: "true"
 gpuResourcesEnabledOverride: "true"
 
@@ -34,21 +37,3 @@ kubeletPlugin:
   # Chart default uses gpu.present=true; override for Cast DRA nodes.
   nodeSelector:
     nvidia.com/gpu.dra: "true"
-  # The plugin discovers MIG partitions only at startup. On nodes where MIG is
-  # requested, run it only once mig-manager reports success; while a reconfig is
-  # pending the DaemonSet controller removes the pod, then recreates it afterwards.
-  affinity:
-    nodeAffinity:
-      requiredDuringSchedulingIgnoredDuringExecution:
-        nodeSelectorTerms:
-          - matchExpressions:
-              - key: nvidia.com/mig.config
-                operator: DoesNotExist
-          - matchExpressions:
-              - key: nvidia.com/mig.capable
-                operator: In
-                values: ["false"]
-          - matchExpressions:
-              - key: nvidia.com/mig.config.state
-                operator: In
-                values: ["success"]

@@ -87,9 +87,8 @@ Useful outputs: `castai_cluster_id`, `edge_location_id`, `edge_location_name`,
 
 ## DRA / MIG
 
-Optional. Prepare NVIDIA DRA / MIG on **main-cluster** GPU nodes and NATIVE Omni edges
-(virtual-node mode). Install runs on the main EKS cluster — **no** edge-location GPU
-addons.
+Optional. Prepare NVIDIA DRA on the **main** EKS cluster and use boot-time MIG on the
+Europe NATIVE edge (virtual-node mode). No GPU Operator / mig-manager.
 
 1. With the cluster up and kubeconfig set (K8s ≥ 1.34):
 
@@ -98,15 +97,12 @@ addons.
    ./install-nvidia-gpu.sh
    ```
 
-   This installs:
-   - **GPU Operator** ([`gpu-operator-values.yaml`](./gpu-operator-values.yaml)) — MIG Manager
-     on Omni edge GPUs (NFD + operands tolerate Cast/Omni edge taints; host driver used,
-     classic device plugin **disabled**). Does **not** use Operator `GPUCluster` managed DRA.
-   - **Standalone DRA driver** (`nvidia-dra-driver-gpu` in namespace `nvidia`, values in
-     [`dra-nvidia-values.yaml`](./dra-nvidia-values.yaml)) — controller runs immediately so
-     Cast AI can detect DRA; kubelet plugin targets `nvidia.com/gpu.dra=true` (+ edge
-     tolerations). Do **not** select on `nvidia.com/gpu.present=true`: Cast often sets
-     `present=false` on DRA nodes (classic device-plugin path off) even when GPUs exist.
+   This installs the **standalone DRA driver** (`nvidia-dra-driver-gpu` in namespace
+   `nvidia`, values in [`dra-nvidia-values.yaml`](./dra-nvidia-values.yaml)). The
+   controller runs immediately so Cast AI can detect DRA; the kubelet plugin targets
+   `nvidia.com/gpu.dra=true` (+ edge tolerations). Do **not** select on
+   `nvidia.com/gpu.present=true`: Cast often sets `present=false` on DRA nodes even
+   when GPUs exist.
 
    Confirm Cast can see DRA:
 
@@ -117,10 +113,13 @@ addons.
 
 2. Terraform already defines (`dra.tf` / `castai.tf`):
    - `dra-gpu` Bottlerocket node configuration
-   - `dra-in-region` — main-cluster GPU template (`g5`/`g6`/`g7`/`g7e`/`p4d`/`p5*`)
+   - `dra-in-region` — main-cluster GPU template (`g5`/`g6`/`g7`/`g7e`)
    - `dra-edge` — US NATIVE edge (`var.edge_region`, default `us-west-2`)
    - `dra-edge-mig` — Europe NATIVE edge (`var.edge_mig_region`, default `eu-central-1`)
-     for MIG-capable families (`g7`/`g7e`/`p4d`/`p5*`)
+     for RTX MIG only (`g7` / `g7e`). Edge config runs
+     [`edge-mig-userdata.sh`](./edge-mig-userdata.sh) at boot:
+     - **g7** (RTX PRO 4500 32 GB) → `1g.16gb,1g.16gb`
+     - **g7e** (RTX PRO 6000 96 GB) → `1g.24gb,1g.24gb,1g.24gb,1g.24gb`
 
 3. Deploy a sample claim/workload when ready:
 
@@ -134,7 +133,7 @@ addons.
    kubectl apply -f draworkload-edge.yaml
    kubectl -n gpu-test1-dra-edge get pods -w
 
-   # Europe MIG edge (dra-edge-mig):
+   # Europe RTX MIG edge (dra-edge-mig):
    # terraform output -raw edge_mig_location_id
    # sed "s/<ADD EDGE_MIG_LOCATION_ID>/$(terraform output -raw edge_mig_location_id)/" \
    #   draworkload-edge-mig.yaml | kubectl apply -f -

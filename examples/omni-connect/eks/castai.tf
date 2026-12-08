@@ -134,8 +134,8 @@ module "castai_edge_location" {
   # The manual edge VM keeps its original default-VPC network.
   zones = local.edge_location_zones
 
-  # Native / virtual-node mode: GPU Operator + standalone DRA run on the main
-  # EKS cluster (see install-nvidia-gpu.sh). No edge-location GPU addons required.
+  # Native / virtual-node mode: standalone DRA runs on the main EKS cluster
+  # (see install-nvidia-gpu.sh). No edge-location GPU addons required.
 
   edge_configurations = {
     default = {
@@ -156,7 +156,8 @@ module "castai_edge_location" {
   depends_on = [castai_omni_cluster.this]
 }
 
-# Europe native edge for MIG GPU DRA (no manual join VM).
+# Europe native edge for RTX MIG GPU DRA (no manual join VM).
+# MIG partitions are applied at boot via edge user_data (no GPU Operator).
 module "castai_edge_location_eu" {
   source  = "castai/omni-edge-location-aws/castai"
   version = "~> 2.6"
@@ -166,7 +167,7 @@ module "castai_edge_location_eu" {
   }
 
   name               = "${var.cluster_name}-edge-eu"
-  description        = "Native omni-connect Europe edge for MIG GPU DRA"
+  description        = "Native omni-connect Europe edge for RTX MIG GPU DRA (g7/g7e)"
   cluster_id         = castai_omni_cluster.this.id
   organization_id    = castai_omni_cluster.this.organization_id
   region             = var.edge_mig_region
@@ -176,11 +177,13 @@ module "castai_edge_location_eu" {
 
   edge_configurations = {
     default = {
-      name               = "ubuntu-24-04"
+      name               = "ubuntu-24-04-rtx-mig"
       boot_disk_size_gib = 150
       tags = {
         ManagedBy = "terraform"
       }
+      # g7: 2x 1g.16gb (RTX PRO 4500). g7e: 4x 1g.24gb (RTX PRO 6000).
+      user_data_base64 = base64encode(file("${path.module}/edge-mig-userdata.sh"))
     }
   }
   default_edge_configuration_name = "default"

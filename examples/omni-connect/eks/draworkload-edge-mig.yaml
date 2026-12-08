@@ -1,4 +1,5 @@
 # DRA / MIG workload targeting the Europe native edge via node template dra-edge-mig.
+# RTX only: g7 → 1g.16gb, g7e → 1g.24gb (see edge-mig-userdata.sh).
 # Set omni.cast.ai/edge-location-id from: terraform output -raw edge_mig_location_id
 apiVersion: v1
 kind: Namespace
@@ -21,12 +22,10 @@ spec:
             count: 1
             selectors:
               - cel:
-                  # MIG partitions across A100/H100/g7/g7e profiles Cast may advertise.
+                  # RTX PRO MIG profiles from edge-mig-userdata.sh.
                   expression: |
                     device.attributes["gpu.nvidia.com"].type == "mig" &&
-                    (device.attributes["gpu.nvidia.com"].profile == "1g.10gb" ||
-                     device.attributes["gpu.nvidia.com"].profile == "1g.16gb" ||
-                     device.attributes["gpu.nvidia.com"].profile == "1g.20gb" ||
+                    (device.attributes["gpu.nvidia.com"].profile == "1g.16gb" ||
                      device.attributes["gpu.nvidia.com"].profile == "1g.24gb")
 ---
 apiVersion: apps/v1
@@ -66,7 +65,7 @@ spec:
           effect: NoSchedule
       nodeSelector:
         scheduling.cast.ai/node-template: "dra-edge-mig"
-        omni.cast.ai/edge-location-id: "<ADD EDGE_MIG_LOCATION_ID>"
+        omni.cast.ai/edge-location-id: "01a2553f-7035-7d82-b13b-39f899a7411b"
       resourceClaims:
         - name: gpu
           resourceClaimTemplateName: gpu-mig

@@ -81,7 +81,7 @@ variable "edge_region" {
 }
 
 variable "edge_mig_region" {
-  description = "Europe region for a second native edge location used for MIG GPU DRA (g7/g7e/p4d/p5)"
+  description = "Europe region for a second native edge location used for RTX MIG GPU DRA (g7/g7e)"
   type        = string
   default     = "eu-central-1"
 }
