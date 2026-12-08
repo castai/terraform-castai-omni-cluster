@@ -1,6 +1,17 @@
-# NVIDIA GPU Operator for MIG Manager on Omni edge nodes.
+# NVIDIA GPU Operator for MIG Manager on Omni edge GPU nodes.
 # DRA is installed separately (nvidia-dra-driver-gpu) — see install-nvidia-gpu.sh.
 # Device plugin is disabled so it does not conflict with the DRA kubelet plugin.
+#
+# Join path for MIG on Omni edges:
+#   1. NFD worker (edge-tolerant) discovers NVIDIA PCI → feature.node.../pci-10de.present
+#   2. GPU Operator flips nvidia.com/gpu.present=true (Cast may have set false for DRA)
+#   3. GFD runs (host toolkit) → nvidia.com/mig.capable=true when hardware supports MIG
+#   4. Operator sets nvidia.com/gpu.deploy.mig-manager=true
+#   5. mig-manager applies nvidia.com/mig.config (Cast sets e.g. all-1g.16gb)
+#
+# Requires GPU Operator >= v26.3: mig-manager generates a per-node <node>-mig-config
+# ConfigMap from NVML, so every MIG-capable GPU's profiles are available without a
+# hand-maintained list. Setting migManager.config.name disables that generation.
 
 # YAML anchors only (not chart values).
 x-omniEdgeTolerations: &omniEdgeTolerations
@@ -24,14 +35,6 @@ x-omniEdgeTolerations: &omniEdgeTolerations
     value: "true"
     effect: NoExecute
 
-x-omniEdgeAffinity: &omniEdgeAffinity
-  nodeAffinity:
-    requiredDuringSchedulingIgnoredDuringExecution:
-      nodeSelectorTerms:
-        - matchExpressions:
-            - key: omni.cast.ai/edge-location-name
-              operator: Exists
-
 # Do not use GPUCluster / Operator-managed DRA.
 gpuCluster:
   deployCR: false
@@ -40,35 +43,86 @@ clusterPolicy:
   deployCR: true
 
 mig:
+  # mixed: honor per-node nvidia.com/mig.config (Cast sets e.g. all-1g.16gb).
   strategy: mixed
 
 devicePlugin:
   enabled: false
 
+# Cast / Bottlerocket / AL2023 GPU AMIs ship a driver; do not install another.
 driver:
-  tolerations: *omniEdgeTolerations
-  affinity: *omniEdgeAffinity
+  enabled: false
 
-toolkit:
+# Shared tolerations for operands the operator creates once NFD sees GPUs.
+daemonsets:
   tolerations: *omniEdgeTolerations
-  affinity: *omniEdgeAffinity
+
+# NFD must run on edges (otherwise Operator never sees pci-10de and skips mig-manager).
+nfd:
+  enabled: true
+
+node-feature-discovery:
+  worker:
+    tolerations:
+      - key: node-role.kubernetes.io/master
+        operator: Equal
+        value: ""
+        effect: NoSchedule
+      - key: node-role.kubernetes.io/control-plane
+        operator: Equal
+        value: ""
+        effect: NoSchedule
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      - key: nvidia.com/gpu.mig
+        operator: Exists
+        effect: NoSchedule
+      - key: scheduling.cast.ai/node-template
+        operator: Exists
+        effect: NoSchedule
+      - key: scheduling.cast.ai/spot
+        operator: Exists
+        effect: NoSchedule
+      - key: omni.cast.ai/edge
+        operator: Exists
+        effect: NoSchedule
+      - key: virtual-node.omni.cast.ai/not-allowed
+        operator: Equal
+        value: "true"
+        effect: NoExecute
+
+# Edge AMIs have no "nvidia" containerd runtime; operands (runtimeClassName: nvidia) need the toolkit.
+toolkit:
+  enabled: true
+  tolerations: *omniEdgeTolerations
 
 gfd:
+  enabled: true
   tolerations: *omniEdgeTolerations
-  affinity: *omniEdgeAffinity
 
 migManager:
+  enabled: true
   tolerations: *omniEdgeTolerations
-  affinity: *omniEdgeAffinity
+  config:
+    name: ""
+    create: false
+    default: all-disabled
+  # Host services stopped while MIG is reconfigured. Edge AMIs run nvidia-mps.service,
+  # which holds the GPU (ERROR_IN_USE). ConfigMap is created by install-nvidia-gpu.sh.
+  gpuClientsConfig:
+    name: mig-gpu-clients
+
+# Enabled with mode "on" by default since v26.x; not used here.
+ccManager:
+  enabled: false
 
 dcgm:
-  tolerations: *omniEdgeTolerations
-  affinity: *omniEdgeAffinity
+  enabled: false
 
 dcgmExporter:
-  tolerations: *omniEdgeTolerations
-  affinity: *omniEdgeAffinity
+  enabled: false
 
 nodeStatusExporter:
+  enabled: false
   tolerations: *omniEdgeTolerations
-  affinity: *omniEdgeAffinity

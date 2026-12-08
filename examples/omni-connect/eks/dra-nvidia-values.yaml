@@ -34,4 +34,21 @@ kubeletPlugin:
   # Chart default uses gpu.present=true; override for Cast DRA nodes.
   nodeSelector:
     nvidia.com/gpu.dra: "true"
-  affinity: null
+  # The plugin discovers MIG partitions only at startup. On nodes where MIG is
+  # requested, run it only once mig-manager reports success; while a reconfig is
+  # pending the DaemonSet controller removes the pod, then recreates it afterwards.
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: nvidia.com/mig.config
+                operator: DoesNotExist
+          - matchExpressions:
+              - key: nvidia.com/mig.capable
+                operator: In
+                values: ["false"]
+          - matchExpressions:
+              - key: nvidia.com/mig.config.state
+                operator: In
+                values: ["success"]

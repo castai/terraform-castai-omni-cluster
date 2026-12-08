@@ -8,7 +8,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GPU_OPERATOR_NS=gpu-operator
 DRA_NS=nvidia
-GPU_OPERATOR_VERSION="${GPU_OPERATOR_VERSION:-v25.10.1}"
+GPU_OPERATOR_VERSION="${GPU_OPERATOR_VERSION:-v26.3.3}"
 
 echo "==> Checking Kubernetes version (need >= 1.34)"
 server_ver="$(kubectl version -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])')"
@@ -30,6 +30,32 @@ fi
 echo "==> Adding NVIDIA Helm repo"
 helm repo add nvidia https://helm.ngc.nvidia.com/nvidia >/dev/null
 helm repo update nvidia >/dev/null
+
+echo "==> Applying GPU Operator CRDs (${GPU_OPERATOR_VERSION}); helm upgrade does not update CRDs"
+helm show crds nvidia/gpu-operator --version "${GPU_OPERATOR_VERSION}" | kubectl apply --server-side --force-conflicts -f -
+
+echo "==> Applying mig-manager GPU clients (host services stopped during MIG reconfig)"
+kubectl create namespace "${GPU_OPERATOR_NS}" --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -n "${GPU_OPERATOR_NS}" -f - <<'EOF'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mig-gpu-clients
+data:
+  clients.yaml: |
+    version: v1
+    systemd-services:
+      - nvidia-mps.service
+      - nvsm.service
+      - nvsm-mqtt.service
+      - nvsm-core.service
+      - nvsm-api-gateway.service
+      - nvsm-notifier.service
+      - nv_peer_mem.service
+      - nvidia-dcgm.service
+      - dcgm.service
+      - dcgm-exporter.service
+EOF
 
 echo "==> Installing/upgrading GPU Operator (${GPU_OPERATOR_VERSION}) for MIG (no managed DRA)"
 helm upgrade -i gpu-operator nvidia/gpu-operator \

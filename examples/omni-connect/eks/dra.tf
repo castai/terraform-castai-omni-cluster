@@ -66,10 +66,12 @@ resource "castai_node_template" "dra_edge" {
     edge_location_id = module.castai_edge_location.edge_location_id
   }
 
+  # On-demand only: GPU spot capacity/quota is scarce, and SpotFallback rebalancing
+  # deletes fallback nodes within minutes — before mig-manager can partition the GPU.
   constraints {
-    on_demand           = false
-    spot                = true
-    use_spot_fallbacks  = true
+    on_demand           = true
+    spot                = false
+    use_spot_fallbacks  = false
     is_gpu_only         = true
     architectures       = ["amd64"]
     os                  = ["linux"]
@@ -98,10 +100,11 @@ resource "castai_node_template" "dra_edge_mig" {
     edge_location_id = module.castai_edge_location_eu.edge_location_id
   }
 
+  # On-demand only (see dra_edge).
   constraints {
-    on_demand           = false
-    spot                = true
-    use_spot_fallbacks  = true
+    on_demand           = true
+    spot                = false
+    use_spot_fallbacks  = false
     is_gpu_only         = true
     architectures       = ["amd64"]
     os                  = ["linux"]

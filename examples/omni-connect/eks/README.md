@@ -100,8 +100,8 @@ addons.
 
    This installs:
    - **GPU Operator** ([`gpu-operator-values.yaml`](./gpu-operator-values.yaml)) — MIG Manager
-     scoped to Omni edge nodes; classic device plugin **disabled** (avoids conflict with DRA).
-     Does **not** use Operator `GPUCluster` managed DRA.
+     on Omni edge GPUs (NFD + operands tolerate Cast/Omni edge taints; host driver used,
+     classic device plugin **disabled**). Does **not** use Operator `GPUCluster` managed DRA.
    - **Standalone DRA driver** (`nvidia-dra-driver-gpu` in namespace `nvidia`, values in
      [`dra-nvidia-values.yaml`](./dra-nvidia-values.yaml)) — controller runs immediately so
      Cast AI can detect DRA; kubelet plugin targets `nvidia.com/gpu.dra=true` (+ edge
