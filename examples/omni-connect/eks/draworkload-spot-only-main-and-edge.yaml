@@ -1,6 +1,6 @@
 # 4) DRA spot-only across main EKS region + US edge + EU edge
 #    (node template: spot-only-main-and-edge).
-# Accepts a whole GPU (A10G / L4 / RTX) or an RTX MIG slice (1g.16gb / 1g.24gb).
+# Accepts a whole GPU (A10G / L4) or an MIG slice (1g.16gb / 1g.24gb).
 # No edge-location-id selector — CAST may place on main or either edge.
 apiVersion: v1
 kind: Namespace
@@ -29,8 +29,7 @@ spec:
                       device.attributes["gpu.nvidia.com"].profile == "1g.24gb")) ||
                     (device.attributes["gpu.nvidia.com"].type == "gpu" &&
                      (device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*a10g.*") ||
-                      device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*\\bl4\\b.*") ||
-                      device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*rtx.*")))
+                      device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*\\bl4\\b.*")))
 ---
 apiVersion: apps/v1
 kind: Deployment
