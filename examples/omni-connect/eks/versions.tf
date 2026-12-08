@@ -43,6 +43,12 @@ provider "aws" {
   region = var.edge_region
 }
 
+# Second native edge (Europe) for MIG GPU autoscaling — no manual VM required.
+provider "aws" {
+  alias  = "edge_eu"
+  region = var.edge_mig_region
+}
+
 provider "castai" {
   api_token = var.castai_api_token
   api_url   = var.castai_api_url
@@ -72,6 +78,12 @@ variable "edge_region" {
   description = "Region for the edge VM - pick a far away one, that is the point"
   type        = string
   default     = "us-west-2"
+}
+
+variable "edge_mig_region" {
+  description = "Europe region for a second native edge location used for MIG GPU DRA (g7/g7e/p4d/p5)"
+  type        = string
+  default     = "eu-central-1"
 }
 
 variable "cluster_name" {
@@ -169,4 +181,19 @@ output "edge_node_template_name" {
 output "edge_location_name" {
   description = "Edge location name used by the omni.cast.ai/edge-location-name node selector"
   value       = module.castai_edge_location.edge_location_name
+}
+
+output "edge_mig_location_id" {
+  description = "Native CAST AI Europe edge location for MIG GPU DRA"
+  value       = module.castai_edge_location_eu.edge_location_id
+}
+
+output "edge_mig_location_name" {
+  description = "Europe MIG edge location name (omni.cast.ai/edge-location-name)"
+  value       = module.castai_edge_location_eu.edge_location_name
+}
+
+output "edge_mig_node_template_name" {
+  description = "Node template for MIG GPU DRA on the Europe edge"
+  value       = castai_node_template.dra_edge_mig.name
 }

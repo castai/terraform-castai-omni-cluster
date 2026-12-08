@@ -77,7 +77,8 @@ module "castai_eks_cluster" {
       enabled = true
       cpu = {
         min_cores = 1
-        max_cores = 40
+        # Headroom for multi-GPU / large g7e/p5 edge nodes.
+        max_cores = 128
       }
     }
   }
@@ -133,13 +134,49 @@ module "castai_edge_location" {
   # The manual edge VM keeps its original default-VPC network.
   zones = local.edge_location_zones
 
-  # Native / virtual-node mode: GPU Operator (GPUCluster DRA) runs on the main
+  # Native / virtual-node mode: GPU Operator + standalone DRA run on the main
   # EKS cluster (see install-nvidia-gpu.sh). No edge-location GPU addons required.
 
   edge_configurations = {
     default = {
       name               = "ubuntu-24-04"
       #image_id           = module.edge.image_id
+      boot_disk_size_gib = 150
+      tags = {
+        ManagedBy = "terraform"
+      }
+    }
+  }
+  default_edge_configuration_name = "default"
+
+  tags = {
+    ManagedBy = "terraform"
+  }
+
+  depends_on = [castai_omni_cluster.this]
+}
+
+# Europe native edge for MIG GPU DRA (no manual join VM).
+module "castai_edge_location_eu" {
+  source  = "castai/omni-edge-location-aws/castai"
+  version = "~> 2.6"
+
+  providers = {
+    aws = aws.edge_eu
+  }
+
+  name               = "${var.cluster_name}-edge-eu"
+  description        = "Native omni-connect Europe edge for MIG GPU DRA"
+  cluster_id         = castai_omni_cluster.this.id
+  organization_id    = castai_omni_cluster.this.organization_id
+  region             = var.edge_mig_region
+  control_plane_mode = "NATIVE"
+
+  zones = local.edge_mig_location_zones
+
+  edge_configurations = {
+    default = {
+      name               = "ubuntu-24-04"
       boot_disk_size_gib = 150
       tags = {
         ManagedBy = "terraform"

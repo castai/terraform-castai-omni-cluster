@@ -1,6 +1,6 @@
 # In-region (non-Omni) DRA / MIG GPU placement.
-# Cast AI labels DRA GPU nodes with nvidia.com/gpu.dra=true and publishes
-# ResourceSlices; install GPU Operator with managed DRA first (install-nvidia-gpu.sh).
+# Cast AI labels DRA GPU nodes with nvidia.com/gpu.dra=true (and may set
+# nvidia.com/gpu.present=false). Install standalone DRA first (install-nvidia-gpu.sh).
 
 resource "castai_node_configuration" "dra_gpu" {
   cluster_id     = module.castai_eks_cluster.cluster_id
@@ -18,7 +18,7 @@ resource "castai_node_configuration" "dra_gpu" {
       aws_eks_cluster.omni.vpc_config[0].cluster_security_group_id,
     ]
     dns_cluster_ip = cidrhost(local.service_cidr, 10)
-    # Bottlerocket: required for A100 MIG+DRA; also works for L4/A10G DRA.
+    # Bottlerocket: required for A100 MIG+DRA; also works for L4/A10G/g7 DRA.
     # Docs: Bottlerocket OS 1.63+; AL2023 A100 MIG+DRA is unsupported.
     eks_image_family = "bottlerocket"
   }
@@ -44,16 +44,17 @@ resource "castai_node_template" "dra_in_region" {
     os                  = ["linux"]
     burstable_instances = "disabled"
 
-    # Whole GPU: g5 (A10G), g6 (L4). MIG-capable: p4d (A100), p5/p5e (H100).
+    # Whole GPU: g5 (A10G), g6 (L4).
+    # MIG-capable: g7/g7e (RTX PRO), p4d (A100), p5/p5e/p5en (H100/H200).
     instance_families {
-      include = ["g5", "g6", "p4d", "p5", "p5e", "p5en"]
+      include = ["g5", "g6", "g7", "g7e", "p4d", "p5", "p5e", "p5en"]
     }
   }
 
   depends_on = [castai_node_configuration.dra_gpu]
 }
 
-# DRA / MIG GPU placement on the NATIVE edge location.
+# DRA on the US native edge — prefer available g5/g6/g7 capacity (incl. g7 MIG).
 resource "castai_node_template" "dra_edge" {
   cluster_id       = module.castai_eks_cluster.cluster_id
   name             = "dra-edge"
@@ -75,12 +76,45 @@ resource "castai_node_template" "dra_edge" {
     burstable_instances = "disabled"
 
     instance_families {
-      include = ["g5", "g6", "p4d", "p5", "p5e", "p5en"]
+      include = ["g5", "g6", "g7", "g7e", "p4d", "p5", "p5e", "p5en"]
     }
   }
 
   depends_on = [
     castai_node_configuration.dra_gpu,
     module.castai_edge_location,
+  ]
+}
+
+# DRA / MIG on the Europe native edge (eu-central-1 by default).
+resource "castai_node_template" "dra_edge_mig" {
+  cluster_id       = module.castai_eks_cluster.cluster_id
+  name             = "dra-edge-mig"
+  is_enabled       = true
+  configuration_id = castai_node_configuration.dra_gpu.id
+  should_taint     = true
+
+  edge_location_config {
+    edge_location_id = module.castai_edge_location_eu.edge_location_id
+  }
+
+  constraints {
+    on_demand           = false
+    spot                = true
+    use_spot_fallbacks  = true
+    is_gpu_only         = true
+    architectures       = ["amd64"]
+    os                  = ["linux"]
+    burstable_instances = "disabled"
+
+    # MIG-capable only: g7/g7e (RTX PRO), p4d (A100), p5* (H100/H200).
+    instance_families {
+      include = ["g7", "g7e", "p4d", "p5", "p5e", "p5en"]
+    }
+  }
+
+  depends_on = [
+    castai_node_configuration.dra_gpu,
+    module.castai_edge_location_eu,
   ]
 }

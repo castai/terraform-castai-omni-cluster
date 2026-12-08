@@ -20,13 +20,17 @@ spec:
             count: 1
             selectors:
               - cel:
+                  # US edge: MIG (g7/g7e/p*) or whole A10G/L4.
                   expression: |
                     (device.attributes["gpu.nvidia.com"].type == "mig" &&
-                     (device.attributes["gpu.nvidia.com"].profile == "1g.16gb" ||
+                     (device.attributes["gpu.nvidia.com"].profile == "1g.10gb" ||
+                      device.attributes["gpu.nvidia.com"].profile == "1g.16gb" ||
+                      device.attributes["gpu.nvidia.com"].profile == "1g.20gb" ||
                       device.attributes["gpu.nvidia.com"].profile == "1g.24gb")) ||
                     (device.attributes["gpu.nvidia.com"].type == "gpu" &&
                      (device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*a10g.*") ||
-                      device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*\\bl4\\b.*")))
+                      device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*\\bl4\\b.*") ||
+                      device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*rtx.*")))
 ---
 apiVersion: apps/v1
 kind: Deployment
