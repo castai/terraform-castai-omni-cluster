@@ -33,6 +33,11 @@ resource "local_file" "kubeconfig" {
   file_permission = "0600"
 }
 
+locals {
+  omni_image_tag      = coalesce(var.image_tag, var.chart_version)
+  omni_image_registry = coalesce(var.image_registry, var.registry)
+}
+
 resource "helm_release" "omni" {
   name             = "omni-connect"
   namespace        = local.ns
@@ -53,13 +58,18 @@ resource "helm_release" "omni" {
       apiKey         = var.castai_api_token
     }
     clusterAgent = {
-      image = { repository = "${var.registry}/omni-cluster-agent", tag = var.chart_version }
+      image = { repository = "${local.omni_image_registry}/omni-cluster-agent", tag = local.omni_image_tag }
     }
     controlPlane = {
       service = {
-        type = "LoadBalancer"
-        annotations = {
-          "service.beta.kubernetes.io/aws-load-balancer-scheme" = "internet-facing"
+        public = {
+          enabled = true
+          type    = "LoadBalancer"
+          annotations = {
+            "service.beta.kubernetes.io/aws-load-balancer-scheme"          = "internet-facing"
+            "service.beta.kubernetes.io/aws-load-balancer-type"            = "external"
+            "service.beta.kubernetes.io/aws-load-balancer-nlb-target-type" = "ip"
+          }
         }
       }
       workloadIdentity = {
@@ -81,7 +91,7 @@ resource "helm_release" "omni" {
       # omninet overlay, no public endpoint needed.
       controlURL = "http://omni-controlplane.${local.ns}.svc.cluster.local:443"
       nodeAgent = {
-        image = { repository = "${var.registry}/omni-node-agent", tag = var.chart_version }
+        image = { repository = "${local.omni_image_registry}/omni-node-agent", tag = local.omni_image_tag }
       }
       gatewayLB             = { enabled = true }
       cidr                  = local.omninet_cidr

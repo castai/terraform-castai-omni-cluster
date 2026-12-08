@@ -27,7 +27,11 @@ resource "aws_subnet" "public" {
   cidr_block              = "10.40.${count.index}.0/24"
   map_public_ip_on_launch = true
 
-  tags = { Name = "${var.cluster_name}-public-${count.index}" }
+  tags = {
+    Name                                        = "${var.cluster_name}-public-${count.index}"
+    "kubernetes.io/role/elb"                    = "1"
+    "kubernetes.io/cluster/${var.cluster_name}" = "shared"
+  }
 }
 
 resource "aws_route_table" "omni" {

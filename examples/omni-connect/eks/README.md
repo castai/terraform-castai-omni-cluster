@@ -20,9 +20,9 @@ terraform apply
 Set `TF_VAR_castai_api_url` as well when using a non-production CAST AI API.
 The apply creates the EKS cluster and its networking, onboards it to CAST AI
 with autoscaling enabled, installs omni-connect, registers a native edge
-location and its node template, joins the manual edge VM (watch for `running
-the join command on the edge VM...`), and deploys the demo workload. It takes
-roughly 20-30 minutes, most of it the EKS cluster and nodegroup.
+location and its node template, and joins the manual edge VM (watch for
+`running the join command on the edge VM...`). It takes roughly 20-30 minutes,
+most of it the EKS cluster and nodegroup.
 
 ## Inspect
 
@@ -83,54 +83,25 @@ template when matching unschedulable workloads require them.
 Use the `castai_cluster_id`, `edge_location_id`, and
 `edge_node_template_name` Terraform outputs to find the objects in CAST AI.
 
-### Native-edge CPU workload
-
-The `omni-edge-cpu` Deployment starts one busy-loop CPU container with a `500m`
-CPU request. Its node selector is:
-
-```yaml
-scheduling.cast.ai/node-template: <edge_node_template_name output>
-omni.cast.ai/edge-location-name: <edge_location_name output>
-```
-
-The first pod remains Pending until CAST AI provisions a native edge from the
-matching node template. Watch the workload and the autoscaled edge nodes:
-
-```sh
-kubectl -n omni-demo get pods -l app=omni-edge-cpu -w
-
-EDGE_LOCATION_NAME=$(terraform output -raw edge_location_name)
-kubectl get nodes -l "omni.cast.ai/edge-location-name=$EDGE_LOCATION_NAME" -w
-```
-
-Increase the replica count to add pending CPU requests and exercise scale-out:
-
-```sh
-kubectl -n omni-demo scale deployment/omni-edge-cpu --replicas=8
-```
-
-Scale it back to exercise empty-node scale-down (configured with a 300-second
-delay):
-
-```sh
-kubectl -n omni-demo scale deployment/omni-edge-cpu --replicas=1
-```
-
 ## DRA / MIG
 
-Prepare the cluster for NVIDIA DRA workloads on **main-cluster** GPU nodes and on the
-NATIVE Omni edge location:
+Prepare the cluster for NVIDIA DRA / MIG workloads on **main-cluster** GPU nodes and on
+NATIVE Omni edge nodes (virtual-node mode). GPU Operator (with managed DRA via
+`GPUCluster`) is installed on the main EKS cluster — no edge-location GPU addons
+are required for NATIVE.
 
-1. Install the NVIDIA DRA driver + DeviceClasses (K8s ≥ 1.34):
+1. Install NVIDIA GPU Operator with managed DRA (K8s ≥ 1.34.2):
 
    ```bash
    export KUBECONFIG="$(pwd)/.kubeconfig"
-   ./install-nvidia-dra.sh
+   ./install-nvidia-gpu.sh
    ```
 
-   `dra-nvidia-values.yaml` configures the DRA kubelet-plugin DaemonSet with both
-   the `omni.cast.ai/edge` and `virtual-node.omni.cast.ai/not-allowed` tolerations
-   so the plugin can schedule onto Omni edge nodes in virtual-node mode.
+   Follows the [Operator-managed driver + GPUCluster](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/dra-intro-install.html#install)
+   path (`v26.7.3`): `clusterPolicy.deployCR=false`, `gpuCluster.deployCR=true`,
+   `driver.nvidiaDriverCRD.enabled=true`. ComputeDomains are disabled for this
+   example. `daemonsets.tolerations` cover Cast AI GPU / Omni edge taints.
+   Do not install a separate `dra-driver-nvidia-gpu` Helm release.
 
 2. Apply Terraform so Cast AI has the shared `dra-gpu` node configuration plus two
    GPU node templates from `dra.tf`:
@@ -150,10 +121,6 @@ NATIVE Omni edge location:
    kubectl apply -f draworkload-edge.yaml
    kubectl -n gpu-test1-dra-edge get pods -w
    ```
-
-Edge DRA requires the edge location `nvidia-dra` addon (see `castai.tf`) so the autoscaler
-classifies the location as `NVIDIA_DRA`. Without it, DRA claims fail with
-`NVIDIA_DEVICE_PLUGIN` GPU mode.
 
 ## Teardown
 

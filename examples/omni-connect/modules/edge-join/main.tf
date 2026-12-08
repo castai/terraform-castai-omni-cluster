@@ -28,10 +28,10 @@ resource "null_resource" "edge_join" {
     command = <<-EOT
       set -e
       # (Re)create the join request; a consumed one never hands out a command again.
-      kubectl -n "$NAMESPACE" delete omninetjoinrequest "$EDGE_NAME" --ignore-not-found --wait=true
+      kubectl -n "$NAMESPACE" delete joinrequest "$EDGE_NAME" --ignore-not-found --wait=true
       kubectl -n "$NAMESPACE" apply -f - <<YAML
       apiVersion: omni.cast.ai/v1alpha1
-      kind: OmninetJoinRequest
+      kind: JoinRequest
       metadata:
         name: $EDGE_NAME
         namespace: $NAMESPACE
@@ -40,7 +40,7 @@ resource "null_resource" "edge_join" {
       YAML
       echo "waiting for the join command..."
       for i in $(seq 1 60); do
-        CMD=$(kubectl -n "$NAMESPACE" get omninetjoinrequest "$EDGE_NAME" -o jsonpath='{.status.joinCommand}')
+        CMD=$(kubectl -n "$NAMESPACE" get joinrequest "$EDGE_NAME" -o jsonpath='{.status.joinCommand}')
         [ -n "$CMD" ] && break
         sleep 2
       done

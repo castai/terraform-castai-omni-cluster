@@ -1,0 +1,45 @@
+# NVIDIA GPU Operator v26.7+ with managed DRA (GPUCluster).
+# Docs: https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/dra-intro-install.html#install
+#
+# GPUCluster and ClusterPolicy are mutually exclusive. Operator-managed driver
+# uses the NVIDIADriver CR. DRA operands land in the gpu-operator namespace —
+# do not install a separate dra-driver-nvidia-gpu Helm release.
+
+clusterPolicy:
+  deployCR: false
+
+gpuCluster:
+  deployCR: true
+
+driver:
+  nvidiaDriverCRD:
+    enabled: true
+
+# No Multi-Node NVLink / GB200 in this example.
+draDriver:
+  computeDomains:
+    enabled: false
+
+# Shared by DRA kubelet plugin and other operand DaemonSets so they can
+# schedule onto Cast AI GPU / Omni edge nodes.
+daemonsets:
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+    - key: nvidia.com/gpu.mig
+      operator: Exists
+      effect: NoSchedule
+    - key: scheduling.cast.ai/node-template
+      operator: Exists
+      effect: NoSchedule
+    - key: scheduling.cast.ai/spot
+      operator: Exists
+      effect: NoSchedule
+    - key: omni.cast.ai/edge
+      operator: Exists
+      effect: NoSchedule
+    - key: virtual-node.omni.cast.ai/not-allowed
+      operator: Equal
+      value: "true"
+      effect: NoExecute

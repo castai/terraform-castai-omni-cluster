@@ -95,15 +95,27 @@ variable "edge_instance_type" {
 }
 
 variable "chart_version" {
-  description = "omni-connect chart version in the demo registry"
+  description = "omni-connect Helm chart version"
   type        = string
   default     = "1.100.7-1"
 }
 
+variable "image_tag" {
+  description = "omni-cluster-agent / omni-node-agent image tag (defaults to chart_version)"
+  type        = string
+  default     = null
+}
+
 variable "registry" {
-  description = "OCI registry the omni-connect chart and images live in"
+  description = "OCI registry path for the omni-connect chart (without oci://)"
   type        = string
   default     = "us-central1-docker.pkg.dev/localenv-andzej/omninet"
+}
+
+variable "image_registry" {
+  description = "Container registry for omni-cluster-agent / omni-node-agent (defaults to registry)"
+  type        = string
+  default     = null
 }
 
 variable "castai_api_token" {

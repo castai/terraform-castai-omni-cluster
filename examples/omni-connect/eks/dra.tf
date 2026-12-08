@@ -1,6 +1,6 @@
 # In-region (non-Omni) DRA / MIG GPU placement.
 # Cast AI labels DRA GPU nodes with nvidia.com/gpu.dra=true and publishes
-# ResourceSlices; install the NVIDIA DRA driver first (install-nvidia-dra.sh).
+# ResourceSlices; install GPU Operator with managed DRA first (install-nvidia-gpu.sh).
 
 resource "castai_node_configuration" "dra_gpu" {
   cluster_id     = module.castai_eks_cluster.cluster_id
