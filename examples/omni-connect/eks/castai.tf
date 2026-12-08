@@ -133,6 +133,15 @@ module "castai_edge_location" {
   # The manual edge VM keeps its original default-VPC network.
   zones = local.edge_location_zones
 
+  # Empty addons => NVIDIA_DEVICE_PLUGIN mode (default). DRA ResourceClaims need
+  # nvidia-dra so the location reports NVIDIA_DRA. Keep nvidia-gpu-operator for MIG.
+  # On NATIVE the DRA driver runs on the main cluster (install-nvidia-dra.sh); these
+  # addons are the location GPU-mode flags / edge GPU operator install set.
+  addons = [
+    { name = "nvidia-dra" },
+    { name = "nvidia-gpu-operator" },
+  ]
+
   edge_configurations = {
     default = {
       name               = "ubuntu-24-04"

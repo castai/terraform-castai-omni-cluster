@@ -1,0 +1,78 @@
+# DRA / MIG workload targeting the NATIVE Omni edge via node template dra-edge.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gpu-test1-dra-edge
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: gpu-mig-or-whole
+  namespace: gpu-test1-dra-edge
+spec:
+  spec:
+    devices:
+      requests:
+        - name: gpu
+          exactly:
+            deviceClassName: nvidia-gpu-generic
+            allocationMode: ExactCount
+            count: 1
+            selectors:
+              - cel:
+                  expression: |
+                    (device.attributes["gpu.nvidia.com"].type == "mig" &&
+                     (device.attributes["gpu.nvidia.com"].profile == "1g.16gb" ||
+                      device.attributes["gpu.nvidia.com"].profile == "1g.24gb")) ||
+                    (device.attributes["gpu.nvidia.com"].type == "gpu" &&
+                     (device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*a10g.*") ||
+                      device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*\\bl4\\b.*")))
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpu-claim-test-edge
+  namespace: gpu-test1-dra-edge
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: gpu-claim-test-edge}
+  template:
+    metadata:
+      labels: {app: gpu-claim-test-edge}
+    spec:
+      tolerations:
+        - key: scheduling.cast.ai/spot
+          operator: Exists
+          effect: NoSchedule
+        - key: scheduling.cast.ai/node-template
+          operator: Equal
+          value: dra-edge
+          effect: NoSchedule
+        - key: nvidia.com/gpu
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+        - key: nvidia.com/gpu.mig
+          operator: Exists
+          effect: NoSchedule
+        - key: virtual-node.omni.cast.ai/not-allowed
+          operator: Equal
+          value: "true"
+          effect: NoExecute
+        - key: omni.cast.ai/edge
+          operator: Exists
+          effect: NoSchedule
+      nodeSelector:
+        scheduling.cast.ai/node-template: "dra-edge"
+        omni.cast.ai/edge-location-id: "<ADD YOUR OWN EDGE LOCATION ID HERE>"
+      resourceClaims:
+        - name: gpu
+          resourceClaimTemplateName: gpu-mig-or-whole
+      containers:
+        - name: placeholder
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            claims:
+              - name: gpu

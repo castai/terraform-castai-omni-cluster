@@ -116,6 +116,45 @@ delay):
 kubectl -n omni-demo scale deployment/omni-edge-cpu --replicas=1
 ```
 
+## DRA / MIG
+
+Prepare the cluster for NVIDIA DRA workloads on **main-cluster** GPU nodes and on the
+NATIVE Omni edge location:
+
+1. Install the NVIDIA DRA driver + DeviceClasses (K8s ≥ 1.34):
+
+   ```bash
+   export KUBECONFIG="$(pwd)/.kubeconfig"
+   ./install-nvidia-dra.sh
+   ```
+
+   `dra-nvidia-values.yaml` configures the DRA kubelet-plugin DaemonSet with both
+   the `omni.cast.ai/edge` and `virtual-node.omni.cast.ai/not-allowed` tolerations
+   so the plugin can schedule onto Omni edge nodes in virtual-node mode.
+
+2. Apply Terraform so Cast AI has the shared `dra-gpu` node configuration plus two
+   GPU node templates from `dra.tf`:
+   - `dra-in-region` — main-cluster region only
+   - `dra-edge` — same GPU constraints, allows provisioning in the NATIVE edge location
+
+3. Deploy a sample claim/workload:
+
+   ```bash
+   # In-region (main cluster, node template dra-in-region)
+   kubectl apply -f draworkload.yaml
+   kubectl -n gpu-test1-dra get pods -w
+
+   # EXPLICITLY target NATIVE edge provisioning (node template dra-edge)
+   # modify the node selector first to reference the edge location id you just created
+   # (terraform output -raw edge_location_id)
+   kubectl apply -f draworkload-edge.yaml
+   kubectl -n gpu-test1-dra-edge get pods -w
+   ```
+
+Edge DRA requires the edge location `nvidia-dra` addon (see `castai.tf`) so the autoscaler
+classifies the location as `NVIDIA_DRA`. Without it, DRA claims fail with
+`NVIDIA_DEVICE_PLUGIN` GPU mode.
+
 ## Teardown
 
 ```sh

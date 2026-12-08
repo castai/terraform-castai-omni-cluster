@@ -1,0 +1,22 @@
+# Workload DeviceClass alias. Helm creates gpu.nvidia.com; Cast AI MIG docs
+# use mig.nvidia.com for MIG-only claims.
+---
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: nvidia-gpu-generic
+spec:
+  selectors:
+    - cel:
+        expression: device.driver == 'gpu.nvidia.com'
+---
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: mig.nvidia.com
+spec:
+  selectors:
+    - cel:
+        expression: |
+          device.driver == 'gpu.nvidia.com' &&
+          device.attributes['gpu.nvidia.com'].type == 'mig'

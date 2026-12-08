@@ -489,6 +489,7 @@ Complete working examples are available for all supported cloud providers:
 - **GKE**: [examples/onboarding-with-existing-gke-cluster](./examples/onboarding-with-existing-gke-cluster)
 - **EKS**: [examples/onboarding-with-existing-eks-cluster](./examples/onboarding-with-existing-eks-cluster)
 - **AKS**: [examples/onboarding-with-existing-aks-cluster](./examples/onboarding-with-existing-aks-cluster)
+- **EKS + Omni-Connect (native / DRA)**: [examples/omni-connect/eks](./examples/omni-connect/eks)
 
 ## Related Modules
 
