@@ -4,8 +4,8 @@
 # Cast often sets nvidia.com/gpu.present=false on DRA nodes (no classic device plugin);
 # requiring present=true leaves Desired=0 and ResourceClaims pending.
 #
-# MIG on Omni edges is configured at boot (edge-mig-userdata.sh), so the plugin does
-# not wait on nvidia.com/mig.config.state from GPU Operator mig-manager.
+# MIG on Omni edges is configured at boot by the edge AMI cloud-init, so the plugin
+# does not wait on nvidia.com/mig.config.state from GPU Operator mig-manager.
 resources.gpus.enabled: "true"
 gpuResourcesEnabledOverride: "true"
 
@@ -15,7 +15,7 @@ controller:
 kubeletPlugin:
   # Chart default affinity requires nvidia.com/mig.config.state=success when
   # mig.config is set (GPU Operator mig-manager). Omni edges set mig.config via
-  # Cast labels + boot userdata without that state label, which left Desired=0.
+  # Cast labels + AMI cloud-init without that state label, which left Desired=0.
   affinity: null
   tolerations:
     - key: nvidia.com/gpu

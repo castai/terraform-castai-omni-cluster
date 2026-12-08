@@ -1,14 +1,16 @@
-# DRA / MIG workload targeting the NATIVE Omni edge via node template dra-edge.
+# 2) DRA on the US native Omni edge (node template: dra-us-edge).
+# Accepts either a whole GPU (A10G / L4 / RTX) or an RTX MIG slice (1g.16gb / 1g.24gb).
+# Set omni.cast.ai/edge-location-id from: terraform output -raw edge_location_id
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: gpu-test1-dra-edge
+  name: dra-us-edge
 ---
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
 metadata:
-  name: gpu-mig-or-whole
-  namespace: gpu-test1-dra-edge
+  name: gpu-whole-or-mig
+  namespace: dra-us-edge
 spec:
   spec:
     devices:
@@ -20,25 +22,27 @@ spec:
             count: 1
             selectors:
               - cel:
-                  # US edge: whole GPU (A10G / L4 / RTX). MIG is on the EU edge template.
                   expression: |
-                    device.attributes["gpu.nvidia.com"].type == "gpu" &&
-                    (device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*a10g.*") ||
-                     device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*\\bl4\\b.*") ||
-                     device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*rtx.*"))
+                    (device.attributes["gpu.nvidia.com"].type == "mig" &&
+                     (device.attributes["gpu.nvidia.com"].profile == "1g.16gb" ||
+                      device.attributes["gpu.nvidia.com"].profile == "1g.24gb")) ||
+                    (device.attributes["gpu.nvidia.com"].type == "gpu" &&
+                     (device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*a10g.*") ||
+                      device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*\\bl4\\b.*") ||
+                      device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*rtx.*")))
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: gpu-claim-test-edge
-  namespace: gpu-test1-dra-edge
+  name: gpu-claim-us-edge
+  namespace: dra-us-edge
 spec:
   replicas: 1
   selector:
-    matchLabels: {app: gpu-claim-test-edge}
+    matchLabels: {app: gpu-claim-us-edge}
   template:
     metadata:
-      labels: {app: gpu-claim-test-edge}
+      labels: {app: gpu-claim-us-edge}
     spec:
       tolerations:
         - key: scheduling.cast.ai/spot
@@ -46,7 +50,7 @@ spec:
           effect: NoSchedule
         - key: scheduling.cast.ai/node-template
           operator: Equal
-          value: dra-edge
+          value: dra-us-edge
           effect: NoSchedule
         - key: nvidia.com/gpu
           operator: Equal
@@ -63,11 +67,11 @@ spec:
           operator: Exists
           effect: NoSchedule
       nodeSelector:
-        scheduling.cast.ai/node-template: "dra-edge"
-        omni.cast.ai/edge-location-id: "<ADD YOUR OWN EDGE LOCATION ID HERE>"
+        scheduling.cast.ai/node-template: "dra-us-edge"
+        omni.cast.ai/edge-location-id: "<ADD_US_EDGE_LOCATION_ID>"
       resourceClaims:
         - name: gpu
-          resourceClaimTemplateName: gpu-mig-or-whole
+          resourceClaimTemplateName: gpu-whole-or-mig
       containers:
         - name: placeholder
           image: registry.k8s.io/pause:3.10

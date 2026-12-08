@@ -1,13 +1,15 @@
+# 1) DRA on the main EKS region (node template: dra-main-region).
+# Accepts either a whole GPU (A10G / L4) or an RTX MIG slice (1g.16gb / 1g.24gb).
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: gpu-test1-dra
+  name: dra-main-region
 ---
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
 metadata:
-  name: gpu-mig-or-whole
-  namespace: gpu-test1-dra
+  name: gpu-whole-or-mig
+  namespace: dra-main-region
 spec:
   spec:
     devices:
@@ -30,15 +32,15 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: gpu-claim-test-with-only-spot-10
-  namespace: gpu-test1-dra
+  name: gpu-claim-main-region
+  namespace: dra-main-region
 spec:
   replicas: 1
   selector:
-    matchLabels: {app: gpu-claim-test}
+    matchLabels: {app: gpu-claim-main-region}
   template:
     metadata:
-      labels: {app: gpu-claim-test}
+      labels: {app: gpu-claim-main-region}
     spec:
       tolerations:
         - key: scheduling.cast.ai/spot
@@ -46,29 +48,20 @@ spec:
           effect: NoSchedule
         - key: scheduling.cast.ai/node-template
           operator: Equal
-          value: dra-in-region
+          value: dra-main-region
           effect: NoSchedule
         - key: nvidia.com/gpu
           operator: Equal
           value: "true"
           effect: NoSchedule
-        # MIG partitions get this taint (Cast AI MIG docs).
         - key: nvidia.com/gpu.mig
           operator: Exists
           effect: NoSchedule
       nodeSelector:
-        # In-region only (no Omni edge selectors).
-        scheduling.cast.ai/node-template: "dra-in-region"
-      # affinity:
-      #      nodeAffinity:
-      #        requiredDuringSchedulingIgnoredDuringExecution:
-      #          nodeSelectorTerms:
-      #            - matchExpressions:
-      #                - key: omni.cast.ai/edge-location-name
-      #                  operator: Exists      
+        scheduling.cast.ai/node-template: "dra-main-region"
       resourceClaims:
         - name: gpu
-          resourceClaimTemplateName: gpu-mig-or-whole
+          resourceClaimTemplateName: gpu-whole-or-mig
       containers:
         - name: placeholder
           image: registry.k8s.io/pause:3.10

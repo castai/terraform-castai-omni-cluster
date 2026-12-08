@@ -194,6 +194,16 @@ output "edge_mig_location_name" {
 }
 
 output "edge_mig_node_template_name" {
-  description = "Node template for MIG GPU DRA on the Europe edge"
-  value       = castai_node_template.dra_edge_mig.name
+  description = "Node template for MIG GPU DRA on the Europe edge (dra-eu-edge-mig)"
+  value       = castai_node_template.dra_eu_edge_mig.name
+}
+
+output "dra_main_region_node_template_name" {
+  description = "Node template for DRA GPUs in the main EKS region (dra-main-region)"
+  value       = castai_node_template.dra_main_region.name
+}
+
+output "dra_us_edge_node_template_name" {
+  description = "Node template for DRA GPUs on the US native edge (dra-us-edge)"
+  value       = castai_node_template.dra_us_edge.name
 }

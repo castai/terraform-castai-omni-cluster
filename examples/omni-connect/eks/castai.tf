@@ -157,7 +157,7 @@ module "castai_edge_location" {
 }
 
 # Europe native edge for RTX MIG GPU DRA (no manual join VM).
-# MIG partitions are applied at boot via edge user_data (no GPU Operator).
+# MIG is enabled/partitioned by the edge AMI cloud-init (no extra user_data / GPU Operator).
 module "castai_edge_location_eu" {
   source  = "castai/omni-edge-location-aws/castai"
   version = "~> 2.6"
@@ -182,8 +182,6 @@ module "castai_edge_location_eu" {
       tags = {
         ManagedBy = "terraform"
       }
-      # g7: 2x 1g.16gb (RTX PRO 4500). g7e: 4x 1g.24gb (RTX PRO 6000).
-      user_data_base64 = base64encode(file("${path.module}/edge-mig-userdata.sh"))
     }
   }
   default_edge_configuration_name = "default"

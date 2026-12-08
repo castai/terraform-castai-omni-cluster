@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install standalone NVIDIA DRA driver (no GPU Operator).
-# MIG on Omni edges is configured at boot via edge user_data (edge-mig-userdata.sh).
+# MIG on Omni EU edges is configured at boot by the edge AMI cloud-init.
 # Cast AI DRA docs: https://docs.cast.ai/docs/dra
 # Prereqs: Kubernetes >= 1.34, kubectl + helm.
 set -euo pipefail
@@ -62,17 +62,18 @@ kubectl get ds -n "${DRA_NS}" || true
 
 cat <<'EOF'
 
-Done. Next:
+Done. Next (see README.md for full steps / watch-outs):
   1. Confirm DRA controller is Running: kubectl get pods -n nvidia
-  2. kubectl apply -f draworkload.yaml
-  3. kubectl -n gpu-test1-dra get pods -w
-  4. For edge DRA: set omni.cast.ai/edge-location-id in draworkload-edge.yaml, then apply it
-  5. For MIG edge: terraform applies edge-mig-userdata.sh on the EU edge config;
-     use draworkload-edge-mig.yaml with edge_mig_location_id
+  2. Main region (whole or MIG):
+       kubectl apply -f draworkload-main-region.yaml
+  3. US edge (whole or MIG): fill edge_location_id, apply draworkload-us-edge.yaml
+  4. EU edge (MIG only): fill edge_mig_location_id, apply draworkload-eu-edge-mig.yaml
 
 Notes:
   - Standalone DRA controller runs without GPU nodes so Cast AI can detect DRA.
   - DRA kubelet plugin targets nvidia.com/gpu.dra=true (+ Omni edge tolerations).
-  - No GPU Operator: RTX MIG partitions are set in edge user_data (g7 / g7e).
+  - kubeletPlugin.affinity is cleared so MIG edge nodes (mig.config label, no
+    mig.config.state) still get the plugin.
+  - No GPU Operator: RTX MIG partitions come from EU edge AMI cloud-init (g7 / g7e).
   - Do not use GPUCluster / Operator-managed DRA with this example.
 EOF

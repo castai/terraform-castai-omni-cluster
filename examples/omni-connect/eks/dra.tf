@@ -1,7 +1,7 @@
-# In-region (non-Omni) DRA GPU placement.
+# DRA GPU node configuration + three placement templates.
 # Cast AI labels DRA GPU nodes with nvidia.com/gpu.dra=true (and may set
 # nvidia.com/gpu.present=false). Install standalone DRA first (install-nvidia-gpu.sh).
-# RTX MIG partitioning is edge-only via edge-mig-userdata.sh on the EU edge config.
+# EU edge MIG is applied by the edge AMI cloud-init (no example user_data script).
 
 resource "castai_node_configuration" "dra_gpu" {
   cluster_id     = module.castai_eks_cluster.cluster_id
@@ -26,12 +26,13 @@ resource "castai_node_configuration" "dra_gpu" {
   depends_on = [module.castai_eks_cluster]
 }
 
-resource "castai_node_template" "dra_in_region" {
+# 1) Main EKS region — whole GPU or MIG (if the instance exposes MIG devices).
+resource "castai_node_template" "dra_main_region" {
   cluster_id       = module.castai_eks_cluster.cluster_id
-  name             = "dra-in-region"
+  name             = "dra-main-region"
   is_enabled       = true
   configuration_id = castai_node_configuration.dra_gpu.id
-  # Cast AI adds scheduling.cast.ai/node-template=dra-in-region taint/label.
+  # Cast AI adds scheduling.cast.ai/node-template=dra-main-region taint/label.
   should_taint = true
 
   # No edge_location_config — main-cluster region only.
@@ -53,10 +54,10 @@ resource "castai_node_template" "dra_in_region" {
   depends_on = [castai_node_configuration.dra_gpu]
 }
 
-# DRA on the US native edge — whole-GPU capacity (no boot-time MIG userdata).
-resource "castai_node_template" "dra_edge" {
+# 2) US native edge — whole GPU or MIG (US edge AMI does not force MIG partitions).
+resource "castai_node_template" "dra_us_edge" {
   cluster_id       = module.castai_eks_cluster.cluster_id
-  name             = "dra-edge"
+  name             = "dra-us-edge"
   is_enabled       = true
   configuration_id = castai_node_configuration.dra_gpu.id
   should_taint     = true
@@ -86,11 +87,10 @@ resource "castai_node_template" "dra_edge" {
   ]
 }
 
-# DRA / MIG on the Europe native edge (eu-central-1 by default).
-# MIG partitions come from edge-mig-userdata.sh on the EU edge configuration.
-resource "castai_node_template" "dra_edge_mig" {
+# 3) EU native edge — RTX MIG only (partitions from edge AMI cloud-init).
+resource "castai_node_template" "dra_eu_edge_mig" {
   cluster_id       = module.castai_eks_cluster.cluster_id
-  name             = "dra-edge-mig"
+  name             = "dra-eu-edge-mig"
   is_enabled       = true
   configuration_id = castai_node_configuration.dra_gpu.id
   should_taint     = true
@@ -100,7 +100,7 @@ resource "castai_node_template" "dra_edge_mig" {
     edge_config_id   = module.castai_edge_location_eu.edge_configuration_ids["default"]
   }
 
-  # On-demand only (see dra_edge).
+  # On-demand only (see dra_us_edge).
   constraints {
     on_demand           = true
     spot                = false
