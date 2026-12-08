@@ -1,4 +1,4 @@
-# DRA GPU node configuration + three placement templates.
+# DRA GPU node configuration + placement templates.
 # Cast AI labels DRA GPU nodes with nvidia.com/gpu.dra=true (and may set
 # nvidia.com/gpu.present=false). Install standalone DRA first (install-nvidia-gpu.sh).
 # EU edge MIG is applied by the edge AMI cloud-init (no example user_data script).
@@ -118,6 +118,46 @@ resource "castai_node_template" "dra_eu_edge_mig" {
 
   depends_on = [
     castai_node_configuration.dra_gpu,
+    module.castai_edge_location_eu,
+  ]
+}
+
+# 4) Spot-only across main EKS region + US edge + EU edge.
+# Autoscaler may place in any associated location; EU uses the RTX MIG edge config.
+resource "castai_node_template" "spot_only_main_and_edge" {
+  cluster_id       = module.castai_eks_cluster.cluster_id
+  name             = "spot-only-main-and-edge"
+  is_enabled       = true
+  configuration_id = castai_node_configuration.dra_gpu.id
+  should_taint     = true
+
+  edge_location_config {
+    edge_location_id = module.castai_edge_location.edge_location_id
+    edge_config_id   = module.castai_edge_location.edge_configuration_ids["default"]
+  }
+
+  edge_location_config {
+    edge_location_id = module.castai_edge_location_eu.edge_location_id
+    edge_config_id   = module.castai_edge_location_eu.edge_configuration_ids["default"]
+  }
+
+  constraints {
+    on_demand           = false
+    spot                = true
+    use_spot_fallbacks  = true
+    is_gpu_only         = true
+    architectures       = ["amd64"]
+    os                  = ["linux"]
+    burstable_instances = "disabled"
+
+    instance_families {
+      include = ["g5", "g6", "g7", "g7e"]
+    }
+  }
+
+  depends_on = [
+    castai_node_configuration.dra_gpu,
+    module.castai_edge_location,
     module.castai_edge_location_eu,
   ]
 }

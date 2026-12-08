@@ -124,7 +124,7 @@ module "castai_edge_location" {
   }
 
   name               = "${var.cluster_name}-edge"
-  description        = "Native omni-connect edge location for the EKS demo"
+  description        = "Native omni-connect US edge location (us-east-2) for the EKS demo"
   cluster_id         = castai_omni_cluster.this.id
   organization_id    = castai_omni_cluster.this.organization_id
   region             = var.edge_region

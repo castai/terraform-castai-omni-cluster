@@ -37,7 +37,7 @@ metadata:
   name: gpu-claim-us-edge
   namespace: dra-us-edge
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels: {app: gpu-claim-us-edge}
   template:
