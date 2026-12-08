@@ -34,7 +34,7 @@ metadata:
   name: gpu-claim-test-edge-mig
   namespace: gpu-test1-dra-edge-mig
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels: {app: gpu-claim-test-edge-mig}
   template:

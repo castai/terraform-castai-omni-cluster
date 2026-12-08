@@ -13,6 +13,10 @@ controller:
   affinity: null
 
 kubeletPlugin:
+  # Chart default affinity requires nvidia.com/mig.config.state=success when
+  # mig.config is set (GPU Operator mig-manager). Omni edges set mig.config via
+  # Cast labels + boot userdata without that state label, which left Desired=0.
+  affinity: null
   tolerations:
     - key: nvidia.com/gpu
       operator: Exists
