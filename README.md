@@ -48,6 +48,8 @@ This module creates the necessary Kubernetes resources for CAST AI Omni:
 
 Set `install_omni_connect = true` to install the self-hosted Omni-Connect control plane and its CRDs **instead of omni-agent**. Omni-Agent and Omni-Connect are mutually exclusive. In this mode the module registers the cluster with `provisioning_mode = "NATIVE"`, does not send `omni_agent_version`, and emits no omni-agent Helm or GitOps entries. This option defaults to `false`, preserving existing module configurations and `VIRTUALNODE` registration. Chart and agent images are explicitly required when enabling the feature. EKS uses virtual nodes by default; GKE and AKS do not inherit EKS-only settings.
 
+The root module owns the common Helm release and GitOps resources. `modules/omni-connect-eks` and `modules/omni-connect-gke` compute provider-specific values; they are internal implementation details and are not separate installation entry points. AKS retains the common Omni-Connect configuration without a provider-specific submodule.
+
 ```hcl
 install_omni_connect = true
 omni_connect = {
@@ -67,9 +69,28 @@ omni_connect = {
 }
 ```
 
-When `skip_helm = true`, the module does not install the release. Instead, the existing GitOps ConfigMap additionally includes `omni-connect.repository`, `omni-connect.chart`, `omni-connect.version`, and `omni-connect-values.yaml` when this option is enabled. These keys are absent when it is disabled.
+### EKS node identity
+
+When `k8s_provider = "eks"` and `install_omni_connect = true`, **`kubelet_node_role_arn` is required**. Supply the purpose-built IAM role used by external edge Kubelets and create its matching EKS access entry. The module does not create either IAM resource. Do not substitute the CAST AI cluster-onboarding role, a VM-provisioning role, or the developer's Tilt/WIF role.
+
+For a standard EKS installation, provide that ARN and chart/image settings only. The module derives `kubeletAWS.clusterName` from `cluster_name`, enables `kubeletAWS.nodeIdentity`, sets the `beta.eks.amazonaws.com/app-serving` signer and enables `controlPlane.workloadIdentity.aws`. The same configuration is emitted in Helm and GitOps modes. Advanced `omni_connect.kubelet_aws` fields remain available for explicit overrides; for example, an explicitly supplied legacy `node_identity = false` is preserved rather than overwritten. A nested legacy `node_role_arn` is accepted as a fallback when the top-level variable is omitted; the top-level input takes precedence when both are present. The plan fails clearly when neither supplies the required role.
+
+When `skip_helm = true`, the module does not install the release. Instead, the existing GitOps ConfigMap additionally includes `omni-connect.repository`, `omni-connect.chart`, `omni-connect.version`, and `omni-connect-values.yaml` when this option is enabled. These keys are absent when it is disabled. By default, Omni-Connect reads the API token from the existing `castai-omni-agent-token` Secret through `castai.apiKeySecretRef`; the plaintext token is never written to the GitOps ConfigMap.
+
+Set `omni_connect.use_api_key_secret_ref = false` to pass the existing sensitive `api_token` input as `castai.apiKey` instead, without emitting `castai.apiKeySecretRef`. In this mode the token is rendered into Helm values and, when `skip_helm = true`, into the GitOps ConfigMap. Protect the Terraform state and ConfigMap accordingly; the default Secret reference is recommended.
 
 If you supply `omni_connect.helm_values`, the GitOps ConfigMap also includes `omni-connect-overrides.yaml`. Apply it after `omni-connect-values.yaml`, in the same order as the direct Helm installation, so it takes precedence over the computed defaults. Use the optional `service.type` and `service.annotations` fields for an internal load balancer rather than overriding every control-plane setting manually.
+
+### State migration for existing Omni-Connect installations
+
+The Omni-Connect Helm release moved from the generic child module to the root module. Before applying this version to an existing installation with `install_omni_connect = true` and `skip_helm = false`, confirm the old address and move it to avoid recreating the release:
+
+```sh
+terraform state list 'module.omni_connect[0].helm_release.omni_connect[0]'
+terraform state mv 'module.omni_connect[0].helm_release.omni_connect[0]' 'helm_release.omni_connect[0]'
+```
+
+Run this once for each root-module instance in the state, adapting the instance keys if necessary. Review the resulting plan before applying.
 
 ## Usage
 
@@ -537,7 +558,7 @@ MIT
 | Name | Version |
 |------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.10 |
-| <a name="requirement_castai"></a> [castai](#requirement\_castai) | >= 8.39.1 |
+| <a name="requirement_castai"></a> [castai](#requirement\_castai) | >= 9.24.0, < 10.0.0 |
 | <a name="requirement_external"></a> [external](#requirement\_external) | >= 2.3.5 |
 | <a name="requirement_helm"></a> [helm](#requirement\_helm) | >= 2.17, < 4.0 |
 | <a name="requirement_kubernetes"></a> [kubernetes](#requirement\_kubernetes) | >= 2.35.0 |
@@ -559,7 +580,8 @@ MIT
 | <a name="module_liqo_helm_values_aks"></a> [liqo\_helm\_values\_aks](#module\_liqo\_helm\_values\_aks) | ./modules/aks | n/a |
 | <a name="module_liqo_helm_values_eks"></a> [liqo\_helm\_values\_eks](#module\_liqo\_helm\_values\_eks) | ./modules/eks | n/a |
 | <a name="module_liqo_helm_values_gke"></a> [liqo\_helm\_values\_gke](#module\_liqo\_helm\_values\_gke) | ./modules/gke | n/a |
-| <a name="module_omni_connect"></a> [omni\_connect](#module\_omni\_connect) | ./modules/omni-connect | n/a |
+| <a name="module_omni_connect_eks"></a> [omni\_connect\_eks](#module\_omni\_connect\_eks) | ./modules/omni-connect-eks | n/a |
+| <a name="module_omni_connect_gke"></a> [omni\_connect\_gke](#module\_omni\_connect\_gke) | ./modules/omni-connect-gke | n/a |
 
 ## Resources
 
@@ -567,6 +589,7 @@ MIT
 |------|------|
 | [castai_omni_cluster.this](https://registry.terraform.io/providers/castai/castai/latest/docs/resources/omni_cluster) | resource |
 | [helm_release.omni_agent](https://registry.terraform.io/providers/hashicorp/helm/latest/docs/resources/release) | resource |
+| [helm_release.omni_connect](https://registry.terraform.io/providers/hashicorp/helm/latest/docs/resources/release) | resource |
 | [kubernetes_config_map_v1.helm_values](https://registry.terraform.io/providers/hashicorp/kubernetes/latest/docs/resources/config_map_v1) | resource |
 | [kubernetes_labels.castai_agent_ns_offloading_label](https://registry.terraform.io/providers/hashicorp/kubernetes/latest/docs/resources/labels) | resource |
 | [kubernetes_namespace_v1.omni](https://registry.terraform.io/providers/hashicorp/kubernetes/latest/docs/resources/namespace_v1) | resource |
@@ -590,12 +613,13 @@ MIT
 | <a name="input_ipam_internal_cidr"></a> [ipam\_internal\_cidr](#input\_ipam\_internal\_cidr) | Override Liqo IPAM internalCIDR. If not set, it will be allocated automatically by Liqo | `string` | `null` | no |
 | <a name="input_ipam_pools"></a> [ipam\_pools](#input\_ipam\_pools) | Override Liqo IPAM network pools. If not set, defaults to private address space (RFC 1918) | `list(string)` | `null` | no |
 | <a name="input_k8s_provider"></a> [k8s\_provider](#input\_k8s\_provider) | Kubernetes cloud provider (gke, eks, aks) | `string` | n/a | yes |
+| <a name="input_kubelet_node_role_arn"></a> [kubelet\_node\_role\_arn](#input\_kubelet\_node\_role\_arn) | AWS IAM role ARN for the external EKS edge-kubelet identity. Required when k8s\_provider is eks and install\_omni\_connect is true. This is not a cluster-provisioning role, VM-provisioning role, or Tilt/WIF role. | `string` | `null` | no |
 | <a name="input_kvisor_grpc_url"></a> [kvisor\_grpc\_url](#input\_kvisor\_grpc\_url) | Kvisor gRPC URL | `string` | `"kvisor.prod-master.cast.ai:443"` | no |
 | <a name="input_loadbalancer_provider"></a> [loadbalancer\_provider](#input\_loadbalancer\_provider) | LoadBalancer provider for edge cluster (accepted values are `nlb` and `external` for EKS, `gke` for GKE and `aks` for AKS). If empty, it will be defaulted to `external` for EKS, `gke` for GKE and `aks` for AKS | `string` | `null` | no |
 | <a name="input_namespace"></a> [namespace](#input\_namespace) | Kubernetes namespace used for CAST AI components | `string` | `"castai-agent"` | no |
 | <a name="input_omni_agent_chart_version"></a> [omni\_agent\_chart\_version](#input\_omni\_agent\_chart\_version) | OMNI agent helm chart version | `string` | `"1.19.16"` | no |
 | <a name="input_omni_agent_helm_values"></a> [omni\_agent\_helm\_values](#input\_omni\_agent\_helm\_values) | Override values for the omni-agent Helm release. When provided, these values are merged with the default computed values, with these taking precedence. Accepts any valid Helm values map. | `any` | `null` | no |
-| <a name="input_omni_connect"></a> [omni\_connect](#input\_omni\_connect) | Omni-Connect chart and networking configuration, required when install\_omni\_connect is true | <pre>object({<br/>    chart = object({<br/>      repository          = string<br/>      name                = optional(string, "omni-connect")<br/>      version             = string<br/>      cluster_agent_image = object({ repository = string, tag = string })<br/>      node_agent_image    = object({ repository = string, tag = string })<br/>    })<br/>    public_url       = optional(string)<br/>    cidr             = optional(string, "100.127.0.0/16")<br/>    cloud_cidrs      = optional(list(string), [])<br/>    storage_provider = optional(string)<br/>    virtual_nodes    = optional(bool)<br/>    kubelet_aws = optional(object({<br/>      node_role_arn   = optional(string)<br/>      cluster_name    = optional(string)<br/>      username_prefix = optional(string)<br/>      serving_signer  = optional(string)<br/>      rbac_group      = optional(string)<br/>      node_identity   = optional(bool, false)<br/>    }))<br/>    service = optional(object({<br/>      type        = optional(string)<br/>      annotations = optional(map(string))<br/>    }))<br/>    helm_values = optional(any)<br/>  })</pre> | `null` | no |
+| <a name="input_omni_connect"></a> [omni\_connect](#input\_omni\_connect) | Omni-Connect chart and networking configuration, required when install\_omni\_connect is true | <pre>object({<br/>    chart = object({<br/>      repository          = string<br/>      name                = optional(string, "omni-connect")<br/>      version             = string<br/>      cluster_agent_image = object({ repository = string, tag = string })<br/>      node_agent_image    = object({ repository = string, tag = string })<br/>    })<br/>    public_url             = optional(string)<br/>    use_api_key_secret_ref = optional(bool, true)<br/>    cidr                   = optional(string, "100.127.0.0/16")<br/>    cloud_cidrs            = optional(list(string), [])<br/>    storage_provider       = optional(string)<br/>    virtual_nodes          = optional(bool)<br/>    workload_identity_aws  = optional(bool)<br/>    kubelet_aws = optional(object({<br/>      node_role_arn   = optional(string)<br/>      cluster_name    = optional(string)<br/>      username_prefix = optional(string)<br/>      serving_signer  = optional(string)<br/>      rbac_group      = optional(string)<br/>      node_identity   = optional(bool, false)<br/>    }))<br/>    service = optional(object({<br/>      type        = optional(string)<br/>      annotations = optional(map(string))<br/>    }))<br/>    helm_values = optional(any)<br/>  })</pre> | `null` | no |
 | <a name="input_organization_id"></a> [organization\_id](#input\_organization\_id) | CAST AI organization ID | `string` | n/a | yes |
 | <a name="input_pod_cidr"></a> [pod\_cidr](#input\_pod\_cidr) | DEPRECATED: Please use 'pod\_cidrs' instead. Pod CIDR for network configuration | `string` | `null` | no |
 | <a name="input_pod_cidrs"></a> [pod\_cidrs](#input\_pod\_cidrs) | List of Pod CIDRs for network configuration. | `list(string)` | `null` | no |
