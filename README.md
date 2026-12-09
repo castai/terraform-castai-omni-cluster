@@ -516,6 +516,7 @@ Complete working examples are available for all supported cloud providers:
 - **GKE**: [examples/onboarding-with-existing-gke-cluster](./examples/onboarding-with-existing-gke-cluster)
 - **EKS**: [examples/onboarding-with-existing-eks-cluster](./examples/onboarding-with-existing-eks-cluster)
 - **AKS**: [examples/onboarding-with-existing-aks-cluster](./examples/onboarding-with-existing-aks-cluster)
+- **EKS + Omni-Connect (native / DRA)**: [examples/omni-connect/eks](./examples/omni-connect/eks)
 
 ## Related Modules
 
@@ -546,9 +547,9 @@ MIT
 
 | Name | Version |
 |------|---------|
-| <a name="provider_castai"></a> [castai](#provider\_castai) | 9.24.0 |
+| <a name="provider_castai"></a> [castai](#provider\_castai) | 9.27.0 |
 | <a name="provider_helm"></a> [helm](#provider\_helm) | 3.3.0 |
-| <a name="provider_kubernetes"></a> [kubernetes](#provider\_kubernetes) | 3.5.0 |
+| <a name="provider_kubernetes"></a> [kubernetes](#provider\_kubernetes) | 3.6.0 |
 | <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
 
 ## Modules

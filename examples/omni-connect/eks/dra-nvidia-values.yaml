@@ -1,0 +1,43 @@
+# Helm values for standalone NVIDIA DRA driver (Cast AI docs).
+# Controller runs on normal nodes so Cast AI can detect DRA before GPU nodes exist.
+# Kubelet plugin MUST select nvidia.com/gpu.dra=true.
+# Cast often sets nvidia.com/gpu.present=false on DRA nodes (no classic device plugin);
+# requiring present=true leaves Desired=0 and ResourceClaims pending.
+#
+# MIG on Omni edges is configured at boot by the edge AMI cloud-init, so the plugin
+# does not wait on nvidia.com/mig.config.state from GPU Operator mig-manager.
+resources.gpus.enabled: "true"
+gpuResourcesEnabledOverride: "true"
+
+controller:
+  affinity: null
+
+kubeletPlugin:
+  # Chart default affinity requires nvidia.com/mig.config.state=success when
+  # mig.config is set (GPU Operator mig-manager). Omni edges set mig.config via
+  # Cast labels + AMI cloud-init without that state label, which left Desired=0.
+  affinity: null
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+    - key: nvidia.com/gpu.mig
+      operator: Exists
+      effect: NoSchedule
+    - key: scheduling.cast.ai/node-template
+      operator: Exists
+      effect: NoSchedule
+    - key: scheduling.cast.ai/spot
+      operator: Exists
+      effect: NoSchedule
+    # Native omni-connect edge nodes (virtual-node mode on EKS).
+    - key: omni.cast.ai/edge
+      operator: Exists
+      effect: NoSchedule
+    - key: virtual-node.omni.cast.ai/not-allowed
+      operator: Equal
+      value: "true"
+      effect: NoExecute
+  # Chart default uses gpu.present=true; override for Cast DRA nodes.
+  nodeSelector:
+    nvidia.com/gpu.dra: "true"

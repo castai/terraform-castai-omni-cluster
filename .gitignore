@@ -13,3 +13,9 @@ CLAUDE.md
 
 # Local dev
 dev.tfrc
+
+# Kimchi generated files
+.kimchi
+
+# MacOS
+.DS_Store
