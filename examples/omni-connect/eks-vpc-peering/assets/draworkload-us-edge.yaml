@@ -1,6 +1,6 @@
 # 2) DRA on the US native Omni edge (node template: dra-us-edge).
 # Accepts either a whole GPU (A10G / L4 / RTX) or an RTX MIG slice (1g.16gb / 1g.24gb).
-# Set omni.cast.ai/edge-location-id from the edge location ID in the CAST AI console.
+# Target the edge location by its name with omni.cast.ai/edge-location-name.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -52,23 +52,12 @@ spec:
           operator: Equal
           value: dra-us-edge
           effect: NoSchedule
-        - key: nvidia.com/gpu
-          operator: Equal
-          value: "true"
-          effect: NoSchedule
-        - key: nvidia.com/gpu.mig
-          operator: Exists
-          effect: NoSchedule
-        - key: virtual-node.omni.cast.ai/not-allowed
-          operator: Equal
-          value: "true"
-          effect: NoExecute
         - key: omni.cast.ai/edge
           operator: Exists
           effect: NoSchedule
       nodeSelector:
         scheduling.cast.ai/node-template: "dra-us-edge"
-        omni.cast.ai/edge-location-id: "<ADD_US_EDGE_LOCATION_ID>"
+        omni.cast.ai/edge-location-name: "us-east-2"
       resourceClaims:
         - name: gpu
           resourceClaimTemplateName: gpu-whole-or-mig

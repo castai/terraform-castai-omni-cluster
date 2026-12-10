@@ -46,6 +46,10 @@ module "eks" {
   subnet_ids = module.vpc.private_subnets
 
   addons = {
+    aws-ebs-csi-driver = {
+      most_recent              = true
+      service_account_role_arn = module.ebs_csi_irsa_role.iam_role_arn
+    }
     coredns = {
       before_compute = true
     }
@@ -99,36 +103,19 @@ resource "aws_eks_access_entry" "edge" {
   depends_on = [time_sleep.edge_role_propagation]
 }
 
-resource "aws_iam_role" "ebs_csi" {
-  name = "${var.cluster_name}-ebs-csi"
+module "ebs_csi_irsa_role" {
+  source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts-eks"
+  version = "~> 5.0"
 
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Federated = module.eks.oidc_provider_arn }
-      Action    = "sts:AssumeRoleWithWebIdentity"
-      Condition = {
-        StringEquals = {
-          "${module.eks.oidc_provider}:sub" = "system:serviceaccount:kube-system:ebs-csi-controller-sa"
-          "${module.eks.oidc_provider}:aud" = "sts.amazonaws.com"
-        }
-      }
-    }]
-  })
-}
+  role_name             = "${var.cluster_name}-ebs-csi"
+  attach_ebs_csi_policy = true
 
-resource "aws_iam_role_policy_attachment" "ebs_csi" {
-  role       = aws_iam_role.ebs_csi.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
-}
-
-resource "aws_eks_addon" "ebs_csi" {
-  cluster_name             = module.eks.cluster_name
-  addon_name               = "aws-ebs-csi-driver"
-  service_account_role_arn = aws_iam_role.ebs_csi.arn
-
-  depends_on = [module.eks, aws_iam_role_policy_attachment.ebs_csi]
+  oidc_providers = {
+    main = {
+      provider_arn               = module.eks.oidc_provider_arn
+      namespace_service_accounts = ["kube-system:ebs-csi-controller-sa"]
+    }
+  }
 }
 
 resource "aws_iam_role" "lbc" {
@@ -341,24 +328,4 @@ resource "helm_release" "lbc" {
   }
 
   depends_on = [aws_iam_role_policy.lbc, module.eks]
-}
-
-resource "kubernetes_storage_class_v1" "gp2" {
-  metadata {
-    name = "gp2"
-    annotations = {
-      "storageclass.kubernetes.io/is-default-class" = "true"
-    }
-  }
-
-  storage_provisioner    = "ebs.csi.aws.com"
-  reclaim_policy         = "Delete"
-  volume_binding_mode    = "WaitForFirstConsumer"
-  allow_volume_expansion = true
-
-  parameters = {
-    type = "gp2"
-  }
-
-  depends_on = [aws_eks_addon.ebs_csi]
 }

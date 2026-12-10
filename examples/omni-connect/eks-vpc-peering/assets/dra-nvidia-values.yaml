@@ -18,12 +18,6 @@ kubeletPlugin:
   # Cast labels + AMI cloud-init without that state label, which left Desired=0.
   affinity: null
   tolerations:
-    - key: nvidia.com/gpu
-      operator: Exists
-      effect: NoSchedule
-    - key: nvidia.com/gpu.mig
-      operator: Exists
-      effect: NoSchedule
     - key: scheduling.cast.ai/node-template
       operator: Exists
       effect: NoSchedule
@@ -34,10 +28,6 @@ kubeletPlugin:
     - key: omni.cast.ai/edge
       operator: Exists
       effect: NoSchedule
-    - key: virtual-node.omni.cast.ai/not-allowed
-      operator: Equal
-      value: "true"
-      effect: NoExecute
   # Chart default uses gpu.present=true; override for Cast DRA nodes.
   nodeSelector:
     nvidia.com/gpu.dra: "true"

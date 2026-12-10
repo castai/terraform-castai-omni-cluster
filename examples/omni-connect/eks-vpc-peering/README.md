@@ -13,7 +13,7 @@ Terraform creates:
 - Public subnets used only by the module-managed NAT gateway.
 - CAST AI onboarding and autoscaling configuration.
 - Omni-Connect with a private control-plane Service.
-- The AWS EBS CSI addon and the default `gp2` StorageClass for PostgreSQL.
+- The AWS EBS CSI addon for PostgreSQL volume provisioning using the built-in `gp2` class.
 - A native AWS edge location and a shared node template.
 - DRA GPU configuration and templates for the main region and US edge.
 - An edge VPC with private subnets and a regional NAT gateway.
@@ -147,11 +147,19 @@ kubectl -n dra-main-region get pods -w
 US native edge:
 
 ```sh
-# Use the edge location ID from the CAST AI console.
-sed "s/<ADD_US_EDGE_LOCATION_ID>/<edge-location-id>/" \
-  assets/draworkload-us-edge.yaml | kubectl apply -f -
+kubectl apply -f assets/draworkload-us-edge.yaml
 kubectl -n dra-us-edge get pods -w
 ```
+
+The manifest targets the edge location by name:
+
+```yaml
+nodeSelector:
+  scheduling.cast.ai/node-template: "dra-us-edge"
+  omni.cast.ai/edge-location-name: "us-east-2"
+```
+
+When you add more regions, copy this manifest and change `us-east-2` to their location names.
 
 Spot-only placement across the main region and US edge:
 

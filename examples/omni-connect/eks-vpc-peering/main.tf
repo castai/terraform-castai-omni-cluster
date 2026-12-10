@@ -25,17 +25,6 @@ provider "helm" {
   }
 }
 
-provider "kubernetes" {
-  host                   = module.eks.cluster_endpoint
-  cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority_data)
-
-  exec {
-    api_version = "client.authentication.k8s.io/v1beta1"
-    command     = "aws"
-    args        = ["eks", "get-token", "--cluster-name", module.eks.cluster_name, "--region", var.region, "--output", "json"]
-  }
-}
-
 data "aws_caller_identity" "current" {}
 
 data "aws_region" "edge_us_east_2" {
@@ -58,8 +47,8 @@ module "castai_edge_location_us_east_2" {
     aws.edge = aws.edge_us_east_2
   }
 
-  name            = "${var.cluster_name}-east2"
-  description     = "US AWS edge location with EKS VPC peering"
+  name            = "us-east-2"
+  description     = "AWS us-east-2 edge location with EKS VPC peering"
   cluster_id      = castai_omni_cluster.this.id
   organization_id = castai_omni_cluster.this.organization_id
   vpc_cidr        = "10.60.0.0/16"

@@ -64,8 +64,8 @@ resource "helm_release" "omni" {
       }
       postgres = {
         persistence = {
-          # EBS CSI provisions volumes for the control plane database.
-          storageClass = kubernetes_storage_class_v1.gp2.metadata[0].name
+          # EKS provides this storage class by default.
+          storageClass = "gp2"
         }
       }
     }
@@ -99,5 +99,5 @@ resource "helm_release" "omni" {
     }
   })]
 
-  depends_on = [helm_release.lbc, aws_eks_access_entry.edge, kubernetes_storage_class_v1.gp2]
+  depends_on = [helm_release.lbc, aws_eks_access_entry.edge]
 }

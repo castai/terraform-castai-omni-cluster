@@ -65,7 +65,7 @@ Done. Next:
   1. Confirm the DRA controller is Running: kubectl get pods -n nvidia
   2. Confirm DeviceClasses exist: kubectl get DeviceClasses
   3. Optional main-region workload: kubectl apply -f assets/draworkload-main-region.yaml
-  4. Optional US-edge workload: fill edge_location_id, then apply assets/draworkload-us-edge.yaml
+  4. Optional US-edge workload: kubectl apply -f assets/draworkload-us-edge.yaml
 
 Notes:
   - Standalone DRA controller runs without GPU nodes so Cast AI can detect DRA.
