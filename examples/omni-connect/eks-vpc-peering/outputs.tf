@@ -1,6 +1,6 @@
 output "kubeconfig_command" {
   description = "Fetch the cluster kubeconfig with this command"
-  value       = "aws eks update-kubeconfig --name ${aws_eks_cluster.main.name} --region ${var.region}"
+  value       = "aws eks update-kubeconfig --name ${module.eks.cluster_name} --region ${var.region}"
 }
 
 output "castai_cluster_id" {

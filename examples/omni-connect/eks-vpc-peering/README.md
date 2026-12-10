@@ -8,8 +8,9 @@ private connectivity through a peered VPC.
 
 Terraform creates:
 
-- An EKS cluster and managed node group in private subnets.
-- A regional NAT gateway for EKS outbound traffic.
+- An EKS cluster and managed node group in private subnets, using `terraform-aws-modules/eks/aws`.
+- VPC networking and NAT gateway through `terraform-aws-modules/vpc/aws`.
+- Public subnets used only by the module-managed NAT gateway.
 - CAST AI onboarding and autoscaling configuration.
 - Omni-Connect with a private control-plane Service.
 - The AWS EBS CSI addon and the default `gp2` StorageClass for PostgreSQL.
@@ -19,9 +20,9 @@ Terraform creates:
 - A cross-region VPC peering connection, accepter, and return routes.
 - Security-group rules for the EKS API, webhooks, and Geneve traffic.
 
-The public Omni control-plane Service and gateway load balancers are disabled. EKS subnets
-have no public IP addresses or Internet Gateway routes. The EKS API retains public access
-for administration and also enables private access.
+The public Omni control-plane Service and gateway load balancers are disabled. EKS nodes remain
+in private subnets with outbound access through NAT. The EKS API retains public access for
+administration and also enables private access.
 
 The reusable implementation is in `../modules/edge-region-aws`. Its `peered` input defaults
 to `true`.

@@ -1,137 +1,71 @@
 locals {
-  vpc_cidr     = "10.40.0.0/16"
-  service_cidr = "10.96.0.0/16"
-}
-
-resource "aws_vpc" "main" {
-  cidr_block           = local.vpc_cidr
-  enable_dns_hostnames = true
-
-  tags = { Name = "${var.cluster_name}-vpc" }
-}
-
-resource "aws_internet_gateway" "main" {
-  vpc_id = aws_vpc.main.id
+  service_cidr         = "10.96.0.0/16"
+  vpc_cidr             = "10.40.0.0/16"
+  private_subnet_cidrs = [for index in range(3) : "10.40.${index}.0/24"]
+  public_subnet_cidrs  = [for index in range(3) : "10.40.${index + 100}.0/24"]
 }
 
 data "aws_availability_zones" "available" {
   state = "available"
 }
 
-resource "aws_subnet" "private" {
-  count = 3
+module "vpc" {
+  source  = "terraform-aws-modules/vpc/aws"
+  version = "~> 6.0"
 
-  vpc_id            = aws_vpc.main.id
-  availability_zone = data.aws_availability_zones.available.names[count.index]
-  cidr_block        = "10.40.${count.index}.0/24"
+  name = "${var.cluster_name}-vpc"
+  cidr = local.vpc_cidr
 
-  tags = {
-    Name                                        = "${var.cluster_name}-private-${count.index}"
+  azs                = slice(data.aws_availability_zones.available.names, 0, 3)
+  private_subnets    = local.private_subnet_cidrs
+  public_subnets     = local.public_subnet_cidrs
+  enable_nat_gateway = true
+  single_nat_gateway = true
+  create_igw         = true
+
+  private_subnet_tags = {
     "kubernetes.io/role/internal-elb"           = "1"
     "kubernetes.io/cluster/${var.cluster_name}" = "shared"
   }
 }
 
-resource "aws_route_table" "main" {
-  vpc_id = aws_vpc.main.id
+module "eks" {
+  source  = "terraform-aws-modules/eks/aws"
+  version = "~> 21.0"
 
-  tags = { Name = "${var.cluster_name}-private-rt" }
-}
+  name                    = var.cluster_name
+  kubernetes_version      = var.cluster_version
+  service_ipv4_cidr       = local.service_cidr
+  endpoint_public_access  = true
+  endpoint_private_access = true
 
-resource "aws_nat_gateway" "main" {
-  vpc_id            = aws_vpc.main.id
-  availability_mode = "regional"
+  enable_cluster_creator_admin_permissions = true
+  enable_irsa                              = true
 
-  tags = { Name = "${var.cluster_name}-nat" }
+  vpc_id     = module.vpc.vpc_id
+  subnet_ids = module.vpc.private_subnets
 
-  depends_on = [aws_internet_gateway.main]
-}
-
-resource "aws_route" "nat" {
-  route_table_id         = aws_route_table.main.id
-  destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = aws_nat_gateway.main.id
-}
-
-resource "aws_route_table_association" "private" {
-  count = 3
-
-  subnet_id      = aws_subnet.private[count.index].id
-  route_table_id = aws_route_table.main.id
-}
-
-resource "aws_iam_role" "cluster" {
-  name = "${var.cluster_name}-eks-cluster"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Service = "eks.amazonaws.com" }
-      Action    = "sts:AssumeRole"
-    }]
-  })
-}
-
-resource "aws_iam_role_policy_attachment" "cluster" {
-  role       = aws_iam_role.cluster.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
-}
-
-resource "aws_iam_role" "node" {
-  name = "${var.cluster_name}-eks-node"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Service = "ec2.amazonaws.com" }
-      Action    = "sts:AssumeRole"
-    }]
-  })
-}
-
-resource "aws_iam_role_policy_attachment" "node" {
-  count = 3
-
-  role = aws_iam_role.node.name
-  policy_arn = [
-    "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy",
-    "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy",
-    "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly",
-  ][count.index]
-}
-
-resource "aws_eks_cluster" "main" {
-  name     = var.cluster_name
-  role_arn = aws_iam_role.cluster.arn
-
-  version = var.cluster_version
-
-  vpc_config {
-    subnet_ids              = aws_subnet.private[*].id
-    endpoint_public_access  = true
-    endpoint_private_access = true
+  addons = {
+    coredns = {
+      before_compute = true
+    }
+    kube-proxy = {}
+    vpc-cni = {
+      most_recent    = true
+      before_compute = true
+    }
   }
 
-  access_config {
-    authentication_mode = "API"
+  eks_managed_node_groups = {
+    main = {
+      name           = "workers"
+      instance_types = [var.node_instance_type]
+      disk_size      = 100
+      min_size       = var.cluster_nodes
+      max_size       = var.cluster_nodes
+      desired_size   = var.cluster_nodes
+    }
   }
-
-  kubernetes_network_config {
-    service_ipv4_cidr = local.service_cidr
-  }
-
-  depends_on = [aws_iam_role_policy_attachment.cluster, aws_route.nat]
-}
-
-resource "aws_iam_openid_connect_provider" "cluster" {
-  url = aws_eks_cluster.main.identity[0].oidc[0].issuer
-
-  # The provider's certificate chain is publicly trusted; AWS ignores the
-  # thumbprint for such providers.
-  client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = ["0000000000000000000000000000000000000000"]
 }
 
 resource "aws_iam_role" "edge" {
@@ -141,11 +75,11 @@ resource "aws_iam_role" "edge" {
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { Federated = aws_iam_openid_connect_provider.cluster.arn }
+      Principal = { Federated = module.eks.oidc_provider_arn }
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = {
-          "${replace(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:${local.ns}:omni-edge-bootstrap"
+          "${module.eks.oidc_provider}:sub" = "system:serviceaccount:${local.ns}:omni-edge-bootstrap"
         }
       }
     }]
@@ -158,47 +92,11 @@ resource "time_sleep" "edge_role_propagation" {
 }
 
 resource "aws_eks_access_entry" "edge" {
-  cluster_name  = aws_eks_cluster.main.name
+  cluster_name  = module.eks.cluster_name
   principal_arn = aws_iam_role.edge.arn
   type          = "EC2"
 
   depends_on = [time_sleep.edge_role_propagation]
-}
-
-resource "aws_eks_addon" "vpc_cni" {
-  cluster_name = aws_eks_cluster.main.name
-  addon_name   = "vpc-cni"
-  depends_on   = [aws_eks_cluster.main]
-}
-
-resource "aws_eks_node_group" "main" {
-  cluster_name    = aws_eks_cluster.main.name
-  node_group_name = "e2e-nodes"
-  node_role_arn   = aws_iam_role.node.arn
-
-
-  subnet_ids     = aws_subnet.private[*].id
-  instance_types = [var.node_instance_type]
-  disk_size      = 100
-  scaling_config {
-    desired_size = var.cluster_nodes
-    min_size     = var.cluster_nodes
-    max_size     = var.cluster_nodes
-  }
-
-  depends_on = [aws_eks_addon.vpc_cni]
-}
-
-resource "aws_eks_addon" "coredns" {
-  cluster_name = aws_eks_cluster.main.name
-  addon_name   = "coredns"
-  depends_on   = [aws_eks_node_group.main]
-}
-
-resource "aws_eks_addon" "kube_proxy" {
-  cluster_name = aws_eks_cluster.main.name
-  addon_name   = "kube-proxy"
-  depends_on   = [aws_eks_node_group.main]
 }
 
 resource "aws_iam_role" "ebs_csi" {
@@ -208,12 +106,12 @@ resource "aws_iam_role" "ebs_csi" {
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { Federated = aws_iam_openid_connect_provider.cluster.arn }
+      Principal = { Federated = module.eks.oidc_provider_arn }
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = {
-          "${replace(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:kube-system:ebs-csi-controller-sa"
-          "${replace(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://", "")}:aud" = "sts.amazonaws.com"
+          "${module.eks.oidc_provider}:sub" = "system:serviceaccount:kube-system:ebs-csi-controller-sa"
+          "${module.eks.oidc_provider}:aud" = "sts.amazonaws.com"
         }
       }
     }]
@@ -226,11 +124,11 @@ resource "aws_iam_role_policy_attachment" "ebs_csi" {
 }
 
 resource "aws_eks_addon" "ebs_csi" {
-  cluster_name             = aws_eks_cluster.main.name
+  cluster_name             = module.eks.cluster_name
   addon_name               = "aws-ebs-csi-driver"
   service_account_role_arn = aws_iam_role.ebs_csi.arn
 
-  depends_on = [aws_eks_node_group.main, aws_iam_role_policy_attachment.ebs_csi]
+  depends_on = [module.eks, aws_iam_role_policy_attachment.ebs_csi]
 }
 
 resource "aws_iam_role" "lbc" {
@@ -240,11 +138,11 @@ resource "aws_iam_role" "lbc" {
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { Federated = aws_iam_openid_connect_provider.cluster.arn }
+      Principal = { Federated = module.eks.oidc_provider_arn }
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = {
-          "${replace(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:kube-system:aws-load-balancer-controller"
+          "${module.eks.oidc_provider}:sub" = "system:serviceaccount:kube-system:aws-load-balancer-controller"
         }
       }
     }]
@@ -394,7 +292,7 @@ resource "helm_release" "lbc" {
   set = [
     {
       name  = "clusterName"
-      value = aws_eks_cluster.main.name
+      value = module.eks.cluster_name
     },
     {
       name  = "region"
@@ -402,7 +300,7 @@ resource "helm_release" "lbc" {
     },
     {
       name  = "vpcId"
-      value = aws_vpc.main.id
+      value = module.vpc.vpc_id
     },
     {
       name  = "serviceAccount.create"
@@ -442,7 +340,7 @@ resource "helm_release" "lbc" {
     EOT
   }
 
-  depends_on = [aws_iam_role_policy.lbc, aws_eks_addon.coredns]
+  depends_on = [aws_iam_role_policy.lbc, module.eks]
 }
 
 resource "kubernetes_storage_class_v1" "gp2" {

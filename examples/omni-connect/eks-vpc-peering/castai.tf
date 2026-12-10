@@ -1,7 +1,7 @@
 resource "castai_eks_clusterid" "this" {
   account_id   = data.aws_caller_identity.current.account_id
   region       = var.region
-  cluster_name = aws_eks_cluster.main.name
+  cluster_name = module.eks.cluster_name
 }
 
 resource "castai_eks_user_arn" "this" {
@@ -14,8 +14,8 @@ module "castai_eks_role_iam" {
 
   aws_account_id     = data.aws_caller_identity.current.account_id
   aws_cluster_region = var.region
-  aws_cluster_name   = aws_eks_cluster.main.name
-  aws_cluster_vpc_id = aws_vpc.main.id
+  aws_cluster_name   = module.eks.cluster_name
+  aws_cluster_vpc_id = module.vpc.vpc_id
 
   castai_user_arn = castai_eks_user_arn.this.arn
 
@@ -24,7 +24,7 @@ module "castai_eks_role_iam" {
 
 # Allow CAST AI provisioned cloud nodes to join the EKS cluster.
 resource "aws_eks_access_entry" "castai" {
-  cluster_name  = aws_eks_cluster.main.name
+  cluster_name  = module.eks.cluster_name
   principal_arn = module.castai_eks_role_iam.instance_profile_role_arn
   type          = "EC2_LINUX"
 }
@@ -39,7 +39,7 @@ module "castai_eks_cluster" {
 
   aws_account_id      = data.aws_caller_identity.current.account_id
   aws_cluster_region  = var.region
-  aws_cluster_name    = aws_eks_cluster.main.name
+  aws_cluster_name    = module.eks.cluster_name
   aws_assume_role_arn = module.castai_eks_role_iam.role_arn
   install_live        = false
   install_live_cni    = false
@@ -48,9 +48,9 @@ module "castai_eks_cluster" {
 
   node_configurations = {
     default = {
-      subnets = aws_subnet.private[*].id
+      subnets = module.vpc.private_subnets
       security_groups = [
-        aws_eks_cluster.main.vpc_config[0].cluster_security_group_id,
+        module.eks.node_security_group_id,
       ]
       instance_profile_arn = module.castai_eks_role_iam.instance_profile_arn
       tags = {
@@ -90,8 +90,7 @@ module "castai_eks_cluster" {
   depends_on = [
     module.castai_eks_role_iam,
     aws_eks_access_entry.castai,
-    aws_eks_addon.coredns,
-    aws_eks_addon.kube_proxy,
+    module.eks,
   ]
 }
 
@@ -135,7 +134,7 @@ resource "castai_node_configuration" "dra_gpu" {
   name           = "dra-gpu"
   disk_cpu_ratio = 0
   min_disk_size  = 100
-  subnets        = aws_subnet.private[*].id
+  subnets        = module.vpc.private_subnets
   tags = {
     ManagedBy = "terraform"
   }
@@ -143,7 +142,7 @@ resource "castai_node_configuration" "dra_gpu" {
   eks {
     instance_profile_arn = module.castai_eks_role_iam.instance_profile_arn
     security_groups = [
-      aws_eks_cluster.main.vpc_config[0].cluster_security_group_id,
+      module.eks.node_security_group_id,
     ]
     dns_cluster_ip = cidrhost(local.service_cidr, 10)
     # Bottlerocket works for L4/A10G/g7 DRA on the main cluster.

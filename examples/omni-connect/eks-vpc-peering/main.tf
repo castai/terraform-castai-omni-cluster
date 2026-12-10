@@ -14,25 +14,25 @@ provider "castai" {
 
 provider "helm" {
   kubernetes = {
-    host                   = aws_eks_cluster.main.endpoint
-    cluster_ca_certificate = base64decode(aws_eks_cluster.main.certificate_authority[0].data)
+    host                   = module.eks.cluster_endpoint
+    cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority_data)
 
     exec = {
       api_version = "client.authentication.k8s.io/v1beta1"
       command     = "aws"
-      args        = ["eks", "get-token", "--cluster-name", aws_eks_cluster.main.name, "--region", var.region, "--output", "json"]
+      args        = ["eks", "get-token", "--cluster-name", module.eks.cluster_name, "--region", var.region, "--output", "json"]
     }
   }
 }
 
 provider "kubernetes" {
-  host                   = aws_eks_cluster.main.endpoint
-  cluster_ca_certificate = base64decode(aws_eks_cluster.main.certificate_authority[0].data)
+  host                   = module.eks.cluster_endpoint
+  cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority_data)
 
   exec {
     api_version = "client.authentication.k8s.io/v1beta1"
     command     = "aws"
-    args        = ["eks", "get-token", "--cluster-name", aws_eks_cluster.main.name, "--region", var.region, "--output", "json"]
+    args        = ["eks", "get-token", "--cluster-name", module.eks.cluster_name, "--region", var.region, "--output", "json"]
   }
 }
 
@@ -65,10 +65,11 @@ module "castai_edge_location_us_east_2" {
   vpc_cidr        = "10.60.0.0/16"
   zones           = ["us-east-2a"]
 
-  main_vpc_id                    = aws_vpc.main.id
+  main_vpc_id                    = module.vpc.vpc_id
   main_vpc_cidr                  = local.vpc_cidr
-  main_route_table_ids           = [aws_route_table.main.id]
-  main_cluster_security_group_id = aws_eks_cluster.main.vpc_config[0].cluster_security_group_id
+  main_route_table_ids           = module.vpc.private_route_table_ids
+  main_cluster_security_group_id = module.eks.cluster_primary_security_group_id
+  main_node_security_group_id    = module.eks.node_security_group_id
 
   edge_configurations = {
     default = {
@@ -79,7 +80,7 @@ module "castai_edge_location_us_east_2" {
       }
     }
   }
-  default_edge_configuration_name = "main"
+  default_edge_configuration_name = "default"
 
   tags = {
     ManagedBy = "terraform"

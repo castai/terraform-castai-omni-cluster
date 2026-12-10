@@ -74,7 +74,12 @@ variable "main_route_table_ids" {
 }
 
 variable "main_cluster_security_group_id" {
-  description = "EKS cluster security group used by the control plane and managed nodes"
+  description = "Main EKS control-plane security group"
+  type        = string
+}
+
+variable "main_node_security_group_id" {
+  description = "Main EKS managed-node security group"
   type        = string
 }
 

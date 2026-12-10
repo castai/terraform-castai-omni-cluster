@@ -151,7 +151,7 @@ resource "aws_security_group_rule" "main_from_peered" {
   provider = aws.main
 
   type              = "ingress"
-  security_group_id = var.main_cluster_security_group_id
+  security_group_id = each.key == "geneve" ? var.main_node_security_group_id : var.main_cluster_security_group_id
   protocol          = each.value.protocol
   from_port         = each.value.port
   to_port           = each.value.port
