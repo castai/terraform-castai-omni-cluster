@@ -1,4 +1,4 @@
-# Workload DeviceClass alias used by draworkload*.yaml.
+# Generic DeviceClass for NVIDIA GPU ResourceClaims.
 # Standalone DRA chart also registers gpu.nvidia.com / mig.nvidia.com.
 ---
 apiVersion: resource.k8s.io/v1

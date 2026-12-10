@@ -2,6 +2,18 @@ locals {
   ns = "castai-agent"
 }
 
+resource "castai_omni_cluster" "this" {
+  cluster_id      = module.castai_eks_cluster.cluster_id
+  organization_id = module.castai_eks_cluster.organization_id
+
+  status = {
+    provisioning_mode = "NATIVE"
+    pod_cidr          = local.vpc_cidr
+  }
+
+  depends_on = [helm_release.omni]
+}
+
 resource "local_file" "kubeconfig" {
   content = yamlencode({
     apiVersion = "v1"
@@ -9,8 +21,8 @@ resource "local_file" "kubeconfig" {
     clusters = [{
       name = var.cluster_name
       cluster = {
-        server                     = aws_eks_cluster.omni.endpoint
-        certificate-authority-data = aws_eks_cluster.omni.certificate_authority[0].data
+        server                     = aws_eks_cluster.main.endpoint
+        certificate-authority-data = aws_eks_cluster.main.certificate_authority[0].data
       }
     }]
     users = [{
@@ -35,7 +47,7 @@ resource "local_file" "kubeconfig" {
 
 locals {
   omni_image_tag      = coalesce(var.image_tag, var.chart_version)
-  omni_image_registry = coalesce(var.image_registry, var.registry)
+  omni_image_registry = coalesce(var.image_registry, "ghcr.io/castai/images")
 }
 
 resource "helm_release" "omni" {
@@ -46,7 +58,7 @@ resource "helm_release" "omni" {
   wait_for_jobs    = true
   timeout          = 900
 
-  repository = "oci://${var.registry}"
+  repository = var.registry
   chart      = "omni-connect"
   version    = var.chart_version
 
@@ -63,10 +75,13 @@ resource "helm_release" "omni" {
     controlPlane = {
       service = {
         public = {
+          enabled = false
+        }
+        private = {
           enabled = true
           type    = "LoadBalancer"
           annotations = {
-            "service.beta.kubernetes.io/aws-load-balancer-scheme"          = "internet-facing"
+            "service.beta.kubernetes.io/aws-load-balancer-scheme"          = "internal"
             "service.beta.kubernetes.io/aws-load-balancer-type"            = "external"
             "service.beta.kubernetes.io/aws-load-balancer-nlb-target-type" = "ip"
           }
@@ -93,7 +108,7 @@ resource "helm_release" "omni" {
       nodeAgent = {
         image = { repository = "${local.omni_image_registry}/omni-node-agent", tag = local.omni_image_tag }
       }
-      gatewayLB             = { enabled = true }
+      gatewayLB             = { enabled = false }
       cidr                  = local.omninet_cidr
       kubeletProxyTokenAuth = true
       # Virtual nodes: every edge gets a forwarding pod, and the edge
@@ -117,19 +132,4 @@ resource "helm_release" "omni" {
   })]
 
   depends_on = [helm_release.lbc, aws_eks_access_entry.edge, aws_eks_access_policy_association.creator]
-}
-
-module "edge_join" {
-  source = "../modules/edge-join"
-
-  edges            = local.edges
-  kubeconfig_path  = abspath(local_file.kubeconfig.filename)
-  ssh_key_path     = abspath(local_file.edge_ssh_key.filename)
-  known_hosts_path = "${path.module}/.edge_known_hosts"
-  namespace = local.ns
-
-  dependencies = [
-    helm_release.omni.id,
-    local_file.kubeconfig.id,
-  ]
 }

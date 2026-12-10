@@ -1,6 +1,6 @@
 # 2) DRA on the US native Omni edge (node template: dra-us-edge).
 # Accepts either a whole GPU (A10G / L4 / RTX) or an RTX MIG slice (1g.16gb / 1g.24gb).
-# Set omni.cast.ai/edge-location-id from: terraform output -raw edge_location_id
+# Set omni.cast.ai/edge-location-id from the edge location ID in the CAST AI console.
 apiVersion: v1
 kind: Namespace
 metadata:

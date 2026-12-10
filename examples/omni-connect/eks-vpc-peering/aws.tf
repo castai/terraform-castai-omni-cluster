@@ -4,53 +4,61 @@ locals {
   service_cidr = "10.96.0.0/16"
 }
 
-resource "aws_vpc" "omni" {
+resource "aws_vpc" "main" {
   cidr_block           = local.vpc_cidr
   enable_dns_hostnames = true
 
   tags = { Name = "${var.cluster_name}-vpc" }
 }
 
-resource "aws_internet_gateway" "omni" {
-  vpc_id = aws_vpc.omni.id
+resource "aws_internet_gateway" "main" {
+  vpc_id = aws_vpc.main.id
 }
 
 data "aws_availability_zones" "available" {
   state = "available"
 }
 
-resource "aws_subnet" "public" {
+resource "aws_subnet" "private" {
   count = 3
 
-  vpc_id                  = aws_vpc.omni.id
-  availability_zone       = data.aws_availability_zones.available.names[count.index]
-  cidr_block              = "10.40.${count.index}.0/24"
-  map_public_ip_on_launch = true
+  vpc_id            = aws_vpc.main.id
+  availability_zone = data.aws_availability_zones.available.names[count.index]
+  cidr_block        = "10.40.${count.index}.0/24"
 
   tags = {
-    Name                                        = "${var.cluster_name}-public-${count.index}"
-    "kubernetes.io/role/elb"                    = "1"
+    Name                                        = "${var.cluster_name}-private-${count.index}"
+    "kubernetes.io/role/internal-elb"           = "1"
     "kubernetes.io/cluster/${var.cluster_name}" = "shared"
   }
 }
 
-resource "aws_route_table" "omni" {
-  vpc_id = aws_vpc.omni.id
+resource "aws_route_table" "main" {
+  vpc_id = aws_vpc.main.id
 
-  tags = { Name = "${var.cluster_name}-rt" }
+  tags = { Name = "${var.cluster_name}-private-rt" }
 }
 
-resource "aws_route" "internet" {
-  route_table_id         = aws_route_table.omni.id
+resource "aws_nat_gateway" "main" {
+  vpc_id            = aws_vpc.main.id
+  availability_mode = "regional"
+
+  tags = { Name = "${var.cluster_name}-nat" }
+
+  depends_on = [aws_internet_gateway.main]
+}
+
+resource "aws_route" "nat" {
+  route_table_id         = aws_route_table.main.id
   destination_cidr_block = "0.0.0.0/0"
-  gateway_id             = aws_internet_gateway.omni.id
+  nat_gateway_id         = aws_nat_gateway.main.id
 }
 
-resource "aws_route_table_association" "public" {
+resource "aws_route_table_association" "private" {
   count = 3
 
-  subnet_id      = aws_subnet.public[count.index].id
-  route_table_id = aws_route_table.omni.id
+  subnet_id      = aws_subnet.private[count.index].id
+  route_table_id = aws_route_table.main.id
 }
 
 resource "aws_iam_role" "cluster" {
@@ -95,15 +103,16 @@ resource "aws_iam_role_policy_attachment" "node" {
   ][count.index]
 }
 
-resource "aws_eks_cluster" "omni" {
+resource "aws_eks_cluster" "main" {
   name     = var.cluster_name
   role_arn = aws_iam_role.cluster.arn
 
   version = "1.36"
 
   vpc_config {
-    subnet_ids             = aws_subnet.public[*].id
-    endpoint_public_access = true
+    subnet_ids              = aws_subnet.private[*].id
+    endpoint_public_access  = true
+    endpoint_private_access = true
   }
 
   access_config {
@@ -114,7 +123,7 @@ resource "aws_eks_cluster" "omni" {
     service_ipv4_cidr = local.service_cidr
   }
 
-  depends_on = [aws_iam_role_policy_attachment.cluster, aws_internet_gateway.omni, aws_route.internet]
+  depends_on = [aws_iam_role_policy_attachment.cluster, aws_route.nat]
 }
 
 locals {
@@ -123,7 +132,7 @@ locals {
 }
 
 resource "aws_eks_access_entry" "creator" {
-  cluster_name  = aws_eks_cluster.omni.name
+  cluster_name  = aws_eks_cluster.main.name
   principal_arn = local.creator_principal
 }
 
@@ -133,7 +142,7 @@ resource "time_sleep" "creator_entry_propagation" {
 }
 
 resource "aws_eks_access_policy_association" "creator" {
-  cluster_name  = aws_eks_cluster.omni.name
+  cluster_name  = aws_eks_cluster.main.name
   principal_arn = local.creator_principal
   policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
 
@@ -145,7 +154,7 @@ resource "aws_eks_access_policy_association" "creator" {
 }
 
 resource "aws_iam_openid_connect_provider" "cluster" {
-  url = aws_eks_cluster.omni.identity[0].oidc[0].issuer
+  url = aws_eks_cluster.main.identity[0].oidc[0].issuer
 
   # The provider's certificate chain is publicly trusted; AWS ignores the
   # thumbprint for such providers.
@@ -164,7 +173,7 @@ resource "aws_iam_role" "edge" {
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = {
-          "${replace(aws_eks_cluster.omni.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:${local.ns}:omni-edge-bootstrap"
+          "${replace(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:${local.ns}:omni-edge-bootstrap"
         }
       }
     }]
@@ -177,7 +186,7 @@ resource "time_sleep" "edge_role_propagation" {
 }
 
 resource "aws_eks_access_entry" "edge" {
-  cluster_name  = aws_eks_cluster.omni.name
+  cluster_name  = aws_eks_cluster.main.name
   principal_arn = aws_iam_role.edge.arn
   type          = "EC2"
 
@@ -185,18 +194,18 @@ resource "aws_eks_access_entry" "edge" {
 }
 
 resource "aws_eks_addon" "vpc_cni" {
-  cluster_name = aws_eks_cluster.omni.name
+  cluster_name = aws_eks_cluster.main.name
   addon_name   = "vpc-cni"
-  depends_on   = [aws_eks_cluster.omni]
+  depends_on   = [aws_eks_cluster.main]
 }
 
-resource "aws_eks_node_group" "omni" {
-  cluster_name    = aws_eks_cluster.omni.name
+resource "aws_eks_node_group" "main" {
+  cluster_name    = aws_eks_cluster.main.name
   node_group_name = "e2e-nodes"
   node_role_arn   = aws_iam_role.node.arn
 
 
-  subnet_ids     = aws_subnet.public[*].id
+  subnet_ids     = aws_subnet.private[*].id
   instance_types = [var.node_instance_type]
   disk_size      = 100
   scaling_config {
@@ -209,52 +218,15 @@ resource "aws_eks_node_group" "omni" {
 }
 
 resource "aws_eks_addon" "coredns" {
-  cluster_name = aws_eks_cluster.omni.name
+  cluster_name = aws_eks_cluster.main.name
   addon_name   = "coredns"
-  depends_on   = [aws_eks_node_group.omni]
+  depends_on   = [aws_eks_node_group.main]
 }
 
 resource "aws_eks_addon" "kube_proxy" {
-  cluster_name = aws_eks_cluster.omni.name
+  cluster_name = aws_eks_cluster.main.name
   addon_name   = "kube-proxy"
-  depends_on   = [aws_eks_node_group.omni]
-}
-
-resource "aws_iam_role" "greetings" {
-  name = "${var.cluster_name}-greetings"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Federated = aws_iam_openid_connect_provider.cluster.arn }
-      Action    = "sts:AssumeRoleWithWebIdentity"
-      Condition = {
-        StringEquals = {
-          "${replace(aws_eks_cluster.omni.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:omni-demo:greeting-writer"
-        }
-      }
-    }]
-  })
-}
-
-resource "aws_s3_bucket" "greetings" {
-  bucket        = "${var.cluster_name}-greetings"
-  force_destroy = true
-}
-
-resource "aws_iam_role_policy" "greetings" {
-  name = "read-write"
-  role = aws_iam_role.greetings.id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["s3:GetObject", "s3:PutObject", "s3:ListBucket"]
-      Resource = [aws_s3_bucket.greetings.arn, "${aws_s3_bucket.greetings.arn}/*"]
-    }]
-  })
+  depends_on   = [aws_eks_node_group.main]
 }
 
 resource "aws_iam_role" "lbc" {
@@ -268,7 +240,7 @@ resource "aws_iam_role" "lbc" {
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = {
-          "${replace(aws_eks_cluster.omni.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:kube-system:aws-load-balancer-controller"
+          "${replace(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:kube-system:aws-load-balancer-controller"
         }
       }
     }]
@@ -418,7 +390,7 @@ resource "helm_release" "lbc" {
   set = [
     {
       name  = "clusterName"
-      value = aws_eks_cluster.omni.name
+      value = aws_eks_cluster.main.name
     },
     {
       name  = "region"
@@ -426,7 +398,7 @@ resource "helm_release" "lbc" {
     },
     {
       name  = "vpcId"
-      value = aws_vpc.omni.id
+      value = aws_vpc.main.id
     },
     {
       name  = "serviceAccount.create"

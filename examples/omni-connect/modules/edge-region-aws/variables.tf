@@ -1,0 +1,80 @@
+variable "name" {
+  description = "Name of the native edge location"
+  type        = string
+}
+
+variable "description" {
+  description = "Description of the native edge location"
+  type        = string
+}
+
+variable "cluster_id" {
+  description = "CAST AI Omni cluster ID"
+  type        = string
+}
+
+variable "organization_id" {
+  description = "CAST AI organization ID"
+  type        = string
+}
+
+variable "zones" {
+  description = "Explicit availability zones"
+  type        = list(string)
+
+  validation {
+    condition     = length(var.zones) > 0
+    error_message = "At least one availability zone is required."
+  }
+}
+
+variable "edge_configurations" {
+  description = "Edge configurations passed to the AWS edge-location module"
+  type = map(object({
+    name               = optional(string)
+    boot_disk_size_gib = number
+    tags               = map(string)
+  }))
+}
+
+variable "default_edge_configuration_name" {
+  description = "Name of the default edge configuration"
+  type        = string
+}
+
+variable "peered" {
+  description = "Create a peered VPC for the edge location"
+  type        = bool
+  default     = true
+}
+
+variable "vpc_cidr" {
+  description = "CIDR for the peered edge-location VPC"
+  type        = string
+}
+
+variable "main_vpc_id" {
+  description = "ID of the main EKS VPC"
+  type        = string
+}
+
+variable "main_vpc_cidr" {
+  description = "CIDR of the main EKS VPC"
+  type        = string
+}
+
+variable "main_route_table_ids" {
+  description = "EKS VPC route tables that need routes to the edge VPC"
+  type        = list(string)
+}
+
+variable "main_cluster_security_group_id" {
+  description = "EKS cluster security group used by the control plane and managed nodes"
+  type        = string
+}
+
+variable "tags" {
+  description = "Tags applied to AWS resources"
+  type        = map(string)
+  default     = {}
+}

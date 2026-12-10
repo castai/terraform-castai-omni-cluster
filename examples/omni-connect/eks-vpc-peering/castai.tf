@@ -1,7 +1,7 @@
 resource "castai_eks_clusterid" "this" {
   account_id   = data.aws_caller_identity.current.account_id
   region       = var.region
-  cluster_name = aws_eks_cluster.omni.name
+  cluster_name = aws_eks_cluster.main.name
 }
 
 resource "castai_eks_user_arn" "this" {
@@ -14,8 +14,8 @@ module "castai_eks_role_iam" {
 
   aws_account_id     = data.aws_caller_identity.current.account_id
   aws_cluster_region = var.region
-  aws_cluster_name   = aws_eks_cluster.omni.name
-  aws_cluster_vpc_id = aws_vpc.omni.id
+  aws_cluster_name   = aws_eks_cluster.main.name
+  aws_cluster_vpc_id = aws_vpc.main.id
 
   castai_user_arn = castai_eks_user_arn.this.arn
 
@@ -24,7 +24,7 @@ module "castai_eks_role_iam" {
 
 # Allow CAST AI provisioned cloud nodes to join the EKS cluster.
 resource "aws_eks_access_entry" "castai" {
-  cluster_name  = aws_eks_cluster.omni.name
+  cluster_name  = aws_eks_cluster.main.name
   principal_arn = module.castai_eks_role_iam.instance_profile_role_arn
   type          = "EC2_LINUX"
 }
@@ -39,7 +39,7 @@ module "castai_eks_cluster" {
 
   aws_account_id      = data.aws_caller_identity.current.account_id
   aws_cluster_region  = var.region
-  aws_cluster_name    = aws_eks_cluster.omni.name
+  aws_cluster_name    = aws_eks_cluster.main.name
   aws_assume_role_arn = module.castai_eks_role_iam.role_arn
   install_live        = false
   install_live_cni    = false
@@ -48,9 +48,9 @@ module "castai_eks_cluster" {
 
   node_configurations = {
     default = {
-      subnets = aws_subnet.public[*].id
+      subnets = aws_subnet.private[*].id
       security_groups = [
-        aws_eks_cluster.omni.vpc_config[0].cluster_security_group_id,
+        aws_eks_cluster.main.vpc_config[0].cluster_security_group_id,
       ]
       instance_profile_arn = module.castai_eks_role_iam.instance_profile_arn
       tags = {
@@ -96,98 +96,6 @@ module "castai_eks_cluster" {
   ]
 }
 
-# Register OMNI without installing omni-agent. omni-connect is installed by
-# helm_release.omni and native edges join its in-cluster control plane.
-resource "castai_omni_cluster" "this" {
-  cluster_id      = module.castai_eks_cluster.cluster_id
-  organization_id = module.castai_eks_cluster.organization_id
-
-  status = {
-    provisioning_mode = "NATIVE"
-    pod_cidr          = local.vpc_cidr
-  }
-
-  depends_on = [helm_release.omni]
-}
-
-module "castai_edge_location" {
-  source  = "castai/omni-edge-location-aws/castai"
-  version = "~> 2.6"
-
-  providers = {
-    aws = aws.edge
-  }
-
-  name               = "${var.cluster_name}-edge"
-  description        = "Native omni-connect US edge location (us-east-2) for the EKS demo"
-  cluster_id         = castai_omni_cluster.this.id
-  organization_id    = castai_omni_cluster.this.organization_id
-  region             = var.edge_region
-  control_plane_mode = "NATIVE"
-
-  # The module creates private subnets and NAT for autoscaled native edges.
-  # The manual edge VM keeps its original default-VPC network.
-  zones = local.edge_location_zones
-
-  # Native / virtual-node mode: standalone DRA runs on the main EKS cluster
-  # (see install-nvidia-gpu.sh). No edge-location GPU addons required.
-
-  edge_configurations = {
-    default = {
-      name               = "ubuntu-24-04"
-      #image_id           = module.edge.image_id
-      boot_disk_size_gib = 150
-      tags = {
-        ManagedBy = "terraform"
-      }
-    }
-  }
-  default_edge_configuration_name = "default"
-
-  tags = {
-    ManagedBy = "terraform"
-  }
-
-  depends_on = [castai_omni_cluster.this]
-}
-
-# Europe native edge for RTX MIG GPU DRA (no manual join VM).
-# MIG is enabled/partitioned by the edge AMI cloud-init (no extra user_data / GPU Operator).
-module "castai_edge_location_eu" {
-  source  = "castai/omni-edge-location-aws/castai"
-  version = "~> 2.6"
-
-  providers = {
-    aws = aws.edge_eu
-  }
-
-  name               = "${var.cluster_name}-edge-eu"
-  description        = "Native omni-connect Europe edge for RTX MIG GPU DRA (g7/g7e)"
-  cluster_id         = castai_omni_cluster.this.id
-  organization_id    = castai_omni_cluster.this.organization_id
-  region             = var.edge_mig_region
-  control_plane_mode = "NATIVE"
-
-  zones = local.edge_mig_location_zones
-
-  edge_configurations = {
-    default = {
-      name               = "ubuntu-24-04-rtx-mig"
-      boot_disk_size_gib = 150
-      tags = {
-        ManagedBy = "terraform"
-      }
-    }
-  }
-  default_edge_configuration_name = "default"
-
-  tags = {
-    ManagedBy = "terraform"
-  }
-
-  depends_on = [castai_omni_cluster.this]
-}
-
 resource "castai_node_template" "omni_edge" {
   cluster_id       = module.castai_eks_cluster.cluster_id
   name             = "omni-connect-edge"
@@ -195,13 +103,16 @@ resource "castai_node_template" "omni_edge" {
   configuration_id = module.castai_eks_cluster.castai_node_configurations["default"]
   should_taint     = false
 
-  edge_location_config {
-    edge_location_id = module.castai_edge_location.edge_location_id
-    edge_config_id   = module.castai_edge_location.edge_configuration_ids["default"]
+  dynamic "edge_location_config" {
+    for_each = local.edge_locations
+    content {
+      edge_location_id = edge_location_config.value.edge_location_id
+      edge_config_id   = edge_location_config.value.edge_configuration_ids["default"]
+    }
   }
 
   # constraints.azs is validated against the main EKS region, not edge regions.
-  # Native edge placement is constrained by module.castai_edge_location.zones.
+  # Native edge placement is constrained by each edge location's zones.
   constraints {
     on_demand     = true
     spot          = false
@@ -212,5 +123,128 @@ resource "castai_node_template" "omni_edge" {
     max_memory    = 32768
   }
 
-  depends_on = [module.castai_eks_cluster, module.castai_edge_location]
+  depends_on = [module.castai_eks_cluster]
+}
+
+
+# DRA GPU node configuration + placement templates.
+# Cast AI labels DRA GPU nodes with nvidia.com/gpu.dra=true (and may set
+# nvidia.com/gpu.present=false). Install standalone DRA first (assets/install-nvidia-gpu.sh).
+
+resource "castai_node_configuration" "dra_gpu" {
+  cluster_id     = module.castai_eks_cluster.cluster_id
+  name           = "dra-gpu"
+  disk_cpu_ratio = 0
+  min_disk_size  = 100
+  subnets        = aws_subnet.private[*].id
+  tags = {
+    ManagedBy = "terraform"
+  }
+
+  eks {
+    instance_profile_arn = module.castai_eks_role_iam.instance_profile_arn
+    security_groups = [
+      aws_eks_cluster.main.vpc_config[0].cluster_security_group_id,
+    ]
+    dns_cluster_ip = cidrhost(local.service_cidr, 10)
+    # Bottlerocket works for L4/A10G/g7 DRA on the main cluster.
+    eks_image_family = "bottlerocket"
+  }
+
+  depends_on = [module.castai_eks_cluster]
+}
+
+# 1) Main EKS region — whole GPU or MIG (if the instance exposes MIG devices).
+resource "castai_node_template" "dra_main_region" {
+  cluster_id       = module.castai_eks_cluster.cluster_id
+  name             = "dra-main-region"
+  is_enabled       = true
+  configuration_id = castai_node_configuration.dra_gpu.id
+  # Cast AI adds scheduling.cast.ai/node-template=dra-main-region taint/label.
+  should_taint = true
+
+  # No edge_location_config — main-cluster region only.
+  constraints {
+    on_demand           = true
+    spot                = true
+    use_spot_fallbacks  = true
+    is_gpu_only         = true
+    architectures       = ["amd64"]
+    os                  = ["linux"]
+    burstable_instances = "disabled"
+
+    # Whole GPU DRA: g5 (A10G), g6 (L4), g7/g7e (RTX PRO without edge MIG userdata).
+    instance_families {
+      include = ["g5", "g6", "g7", "g7e"]
+    }
+  }
+
+  depends_on = [castai_node_configuration.dra_gpu]
+}
+
+# 2) US native edge — whole GPU or MIG (US edge AMI does not force MIG partitions).
+resource "castai_node_template" "dra_us_edge" {
+  cluster_id       = module.castai_eks_cluster.cluster_id
+  name             = "dra-us-edge"
+  is_enabled       = true
+  configuration_id = castai_node_configuration.dra_gpu.id
+  should_taint     = true
+
+  edge_location_config {
+    edge_location_id = module.castai_edge_location_us_east_2.edge_location_id
+  }
+
+  # On-demand only: GPU spot capacity/quota is scarce.
+  constraints {
+    on_demand           = true
+    spot                = false
+    use_spot_fallbacks  = false
+    is_gpu_only         = true
+    architectures       = ["amd64"]
+    os                  = ["linux"]
+    burstable_instances = "disabled"
+
+    instance_families {
+      include = ["g5", "g6", "g7", "g7e"]
+    }
+  }
+
+  depends_on = [
+    castai_node_configuration.dra_gpu,
+    module.castai_edge_location_us_east_2,
+  ]
+}
+
+# 3) Spot-only across the main EKS region and all configured AWS edges.
+# Autoscaler may place in any associated location.
+resource "castai_node_template" "spot_only_main_and_edge" {
+  cluster_id       = module.castai_eks_cluster.cluster_id
+  name             = "spot-only-main-and-edge"
+  is_enabled       = true
+  configuration_id = castai_node_configuration.dra_gpu.id
+  should_taint     = true
+
+  dynamic "edge_location_config" {
+    for_each = local.edge_locations
+    content {
+      edge_location_id = edge_location_config.value.edge_location_id
+      edge_config_id   = edge_location_config.value.edge_configuration_ids["default"]
+    }
+  }
+
+  constraints {
+    on_demand           = false
+    spot                = true
+    use_spot_fallbacks  = true
+    is_gpu_only         = true
+    architectures       = ["amd64"]
+    os                  = ["linux"]
+    burstable_instances = "disabled"
+
+    instance_families {
+      include = ["g5", "g6"]
+    }
+  }
+
+  depends_on = [castai_node_configuration.dra_gpu]
 }
