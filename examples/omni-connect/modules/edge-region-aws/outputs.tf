@@ -1,25 +1,27 @@
 output "edge_location_id" {
   description = "ID of the native edge location"
-  value       = module.edge_location.edge_location_id
+  value       = castai_edge_location.this.id
 }
 
 output "edge_location_name" {
   description = "Name of the native edge location"
-  value       = module.edge_location.edge_location_name
+  value       = castai_edge_location.this.name
 }
 
 output "edge_configuration_ids" {
   description = "Edge configuration IDs by configuration key"
-  value       = module.edge_location.edge_configuration_ids
+  value = {
+    for key, configuration in castai_edge_configuration.this : key => configuration.id
+  }
 }
 
 output "vpc_id" {
-  description = "ID of the peered edge VPC, or null when peering is disabled"
-  value       = try(aws_vpc.peered[0].id, null)
+  description = "ID of the edge VPC"
+  value       = aws_vpc.peered.id
 }
 
 output "subnet_ids" {
-  description = "IDs of the peered edge private subnets"
+  description = "IDs of the edge private subnets"
   value       = aws_subnet.peered[*].id
 }
 

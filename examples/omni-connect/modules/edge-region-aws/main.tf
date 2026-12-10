@@ -48,7 +48,7 @@ resource "aws_vpc" "peered" {
 resource "aws_internet_gateway" "peered" {
   provider = aws.edge
 
-  vpc_id = aws_vpc.peered[0].id
+  vpc_id = aws_vpc.peered.id
 
   tags = merge(var.tags, {
     Name = "${var.name}-igw"
@@ -59,7 +59,7 @@ resource "aws_subnet" "peered" {
   count    = length(local.zones)
   provider = aws.edge
 
-  vpc_id            = aws_vpc.peered[0].id
+  vpc_id            = aws_vpc.peered.id
   cidr_block        = local.peered_subnet_cidrs[count.index]
   availability_zone = local.zones[count.index]
 
@@ -71,7 +71,7 @@ resource "aws_subnet" "peered" {
 resource "aws_nat_gateway" "peered" {
   provider = aws.edge
 
-  vpc_id            = aws_vpc.peered[0].id
+  vpc_id            = aws_vpc.peered.id
   availability_mode = "regional"
 
   tags = merge(var.tags, {
@@ -84,7 +84,7 @@ resource "aws_nat_gateway" "peered" {
 resource "aws_route_table" "peered" {
   provider = aws.edge
 
-  vpc_id = aws_vpc.peered[0].id
+  vpc_id = aws_vpc.peered.id
 
   tags = merge(var.tags, {
     Name = "${var.name}-private"
@@ -94,9 +94,9 @@ resource "aws_route_table" "peered" {
 resource "aws_route" "peered_nat" {
   provider = aws.edge
 
-  route_table_id         = aws_route_table.peered[0].id
+  route_table_id         = aws_route_table.peered.id
   destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = aws_nat_gateway.peered[0].id
+  nat_gateway_id         = aws_nat_gateway.peered.id
 }
 
 resource "aws_route_table_association" "peered" {
@@ -104,7 +104,7 @@ resource "aws_route_table_association" "peered" {
   provider = aws.edge
 
   subnet_id      = aws_subnet.peered[count.index].id
-  route_table_id = aws_route_table.peered[0].id
+  route_table_id = aws_route_table.peered.id
 }
 
 resource "aws_vpc_peering_connection" "edge" {
@@ -112,7 +112,7 @@ resource "aws_vpc_peering_connection" "edge" {
   provider = aws.main
 
   vpc_id      = var.main_vpc_id
-  peer_vpc_id = aws_vpc.peered[0].id
+  peer_vpc_id = aws_vpc.peered.id
   peer_region = data.aws_region.current.region
   auto_accept = false
 
@@ -146,7 +146,7 @@ resource "aws_route" "peered_to_main" {
   count    = var.peered ? 1 : 0
   provider = aws.edge
 
-  route_table_id            = aws_route_table.peered[0].id
+  route_table_id            = aws_route_table.peered.id
   destination_cidr_block    = var.main_vpc_cidr
   vpc_peering_connection_id = aws_vpc_peering_connection_accepter.edge[0].id
 }
@@ -169,7 +169,7 @@ resource "aws_security_group" "main" {
 
   name        = local.resource_name
   description = "CAST AI security group for edge location ${local.resource_name}"
-  vpc_id      = aws_vpc.peered[0].id
+  vpc_id      = aws_vpc.peered.id
 
   ingress {
     description = "Allow all traffic within security group"
@@ -342,7 +342,7 @@ resource "castai_edge_location" "this" {
     account_id        = data.aws_caller_identity.current.account_id
     role_arn          = aws_iam_role.castai.arn
     instance_profile  = null
-    vpc_id            = aws_vpc.peered[0].id
+    vpc_id            = aws_vpc.peered.id
     vpc_cidr          = var.vpc_cidr
     vpc_peered        = var.peered
     security_group_id = aws_security_group.main.id

@@ -45,10 +45,15 @@ variable "edge_configurations" {
 variable "default_edge_configuration_name" {
   description = "Name of the default edge configuration"
   type        = string
+
+  validation {
+    condition     = var.default_edge_configuration_name == "" || can(var.edge_configurations[var.default_edge_configuration_name])
+    error_message = "default_edge_configuration_name must match a key in edge_configurations."
+  }
 }
 
 variable "peered" {
-  description = "Create a peered VPC for the edge location"
+  description = "Create an edge VPC and optionally peer it with the main EKS VPC"
   type        = bool
   default     = true
 }
