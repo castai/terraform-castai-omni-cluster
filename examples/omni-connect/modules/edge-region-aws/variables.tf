@@ -1,6 +1,11 @@
 variable "name" {
   description = "Name of the native edge location"
   type        = string
+
+  validation {
+    condition     = can(regex("^[a-z]([-a-z0-9]*[a-z0-9])?$|^$", substr(var.name, 0, 30)))
+    error_message = "name must produce a valid CAST AI name after truncation to 30 characters"
+  }
 }
 
 variable "description" {

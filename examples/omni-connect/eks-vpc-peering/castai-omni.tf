@@ -1,5 +1,6 @@
 locals {
-  ns = "castai-agent"
+  ns           = "castai-agent"
+  omninet_cidr = "100.127.0.0/16"
 }
 
 resource "castai_omni_cluster" "this" {
@@ -12,37 +13,6 @@ resource "castai_omni_cluster" "this" {
   }
 
   depends_on = [helm_release.omni]
-}
-
-resource "local_file" "kubeconfig" {
-  content = yamlencode({
-    apiVersion = "v1"
-    kind       = "Config"
-    clusters = [{
-      name = var.cluster_name
-      cluster = {
-        server                     = aws_eks_cluster.main.endpoint
-        certificate-authority-data = aws_eks_cluster.main.certificate_authority[0].data
-      }
-    }]
-    users = [{
-      name = var.cluster_name
-      user = {
-        exec = {
-          apiVersion = "client.authentication.k8s.io/v1beta1"
-          command    = "aws"
-          args       = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", var.region, "--output", "json"]
-        }
-      }
-    }]
-    contexts = [{
-      name    = var.cluster_name
-      context = { cluster = var.cluster_name, user = var.cluster_name }
-    }]
-    current-context = var.cluster_name
-  })
-  filename        = "${path.module}/.kubeconfig"
-  file_permission = "0600"
 }
 
 locals {
@@ -94,10 +64,8 @@ resource "helm_release" "omni" {
       }
       postgres = {
         persistence = {
-          # EKS ships no default storage class, so the PVC must name one
-          # explicitly: the gp2 class pre-created on this cluster serves
-          # the control plane database.
-          storageClass = "local-path"
+          # EBS CSI provisions volumes for the control plane database.
+          storageClass = kubernetes_storage_class_v1.gp2.metadata[0].name
         }
       }
     }
@@ -131,5 +99,5 @@ resource "helm_release" "omni" {
     }
   })]
 
-  depends_on = [helm_release.lbc, aws_eks_access_entry.edge, aws_eks_access_policy_association.creator]
+  depends_on = [helm_release.lbc, aws_eks_access_entry.edge, kubernetes_storage_class_v1.gp2]
 }

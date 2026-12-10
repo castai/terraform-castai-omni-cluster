@@ -25,6 +25,17 @@ provider "helm" {
   }
 }
 
+provider "kubernetes" {
+  host                   = aws_eks_cluster.main.endpoint
+  cluster_ca_certificate = base64decode(aws_eks_cluster.main.certificate_authority[0].data)
+
+  exec {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "aws"
+    args        = ["eks", "get-token", "--cluster-name", aws_eks_cluster.main.name, "--region", var.region, "--output", "json"]
+  }
+}
+
 data "aws_caller_identity" "current" {}
 
 data "aws_region" "edge_us_east_2" {
@@ -47,7 +58,7 @@ module "castai_edge_location_us_east_2" {
     aws.edge = aws.edge_us_east_2
   }
 
-  name            = "${var.cluster_name}-us-east-2"
+  name            = "${var.cluster_name}-east2"
   description     = "US AWS edge location with EKS VPC peering"
   cluster_id      = castai_omni_cluster.this.id
   organization_id = castai_omni_cluster.this.organization_id
@@ -61,14 +72,14 @@ module "castai_edge_location_us_east_2" {
 
   edge_configurations = {
     default = {
-      name               = "default"
+      name               = "main"
       boot_disk_size_gib = 150
       tags = {
         ManagedBy = "terraform"
       }
     }
   }
-  default_edge_configuration_name = "default"
+  default_edge_configuration_name = "main"
 
   tags = {
     ManagedBy = "terraform"

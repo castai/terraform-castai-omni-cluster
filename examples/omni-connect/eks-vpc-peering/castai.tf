@@ -90,7 +90,6 @@ module "castai_eks_cluster" {
   depends_on = [
     module.castai_eks_role_iam,
     aws_eks_access_entry.castai,
-    aws_eks_access_policy_association.creator,
     aws_eks_addon.coredns,
     aws_eks_addon.kube_proxy,
   ]

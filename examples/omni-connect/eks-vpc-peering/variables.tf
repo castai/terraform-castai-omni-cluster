@@ -8,6 +8,12 @@ variable "cluster_name" {
   type = string
 }
 
+variable "cluster_version" {
+  description = "EKS Kubernetes version"
+  type        = string
+  default     = "1.36"
+}
+
 variable "cluster_nodes" {
   type    = number
   default = 2

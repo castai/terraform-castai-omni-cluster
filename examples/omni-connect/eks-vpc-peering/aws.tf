@@ -1,5 +1,4 @@
 locals {
-  omninet_cidr = "100.127.0.0/16"
   vpc_cidr     = "10.40.0.0/16"
   service_cidr = "10.96.0.0/16"
 }
@@ -107,7 +106,7 @@ resource "aws_eks_cluster" "main" {
   name     = var.cluster_name
   role_arn = aws_iam_role.cluster.arn
 
-  version = "1.36"
+  version = var.cluster_version
 
   vpc_config {
     subnet_ids              = aws_subnet.private[*].id
@@ -116,7 +115,7 @@ resource "aws_eks_cluster" "main" {
   }
 
   access_config {
-    authentication_mode = "API_AND_CONFIG_MAP"
+    authentication_mode = "API"
   }
 
   kubernetes_network_config {
@@ -124,33 +123,6 @@ resource "aws_eks_cluster" "main" {
   }
 
   depends_on = [aws_iam_role_policy_attachment.cluster, aws_route.nat]
-}
-
-locals {
-  caller_arn        = data.aws_caller_identity.current.arn
-  creator_principal = can(regex("assumed-role", local.caller_arn)) ? "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/aws-reserved/sso.amazonaws.com/${regex("assumed-role/([^/]+)", local.caller_arn)[0]}" : local.caller_arn
-}
-
-resource "aws_eks_access_entry" "creator" {
-  cluster_name  = aws_eks_cluster.main.name
-  principal_arn = local.creator_principal
-}
-
-resource "time_sleep" "creator_entry_propagation" {
-  depends_on      = [aws_eks_access_entry.creator]
-  create_duration = "30s"
-}
-
-resource "aws_eks_access_policy_association" "creator" {
-  cluster_name  = aws_eks_cluster.main.name
-  principal_arn = local.creator_principal
-  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
-
-  access_scope {
-    type = "cluster"
-  }
-
-  depends_on = [time_sleep.creator_entry_propagation]
 }
 
 resource "aws_iam_openid_connect_provider" "cluster" {
@@ -227,6 +199,38 @@ resource "aws_eks_addon" "kube_proxy" {
   cluster_name = aws_eks_cluster.main.name
   addon_name   = "kube-proxy"
   depends_on   = [aws_eks_node_group.main]
+}
+
+resource "aws_iam_role" "ebs_csi" {
+  name = "${var.cluster_name}-ebs-csi"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Federated = aws_iam_openid_connect_provider.cluster.arn }
+      Action    = "sts:AssumeRoleWithWebIdentity"
+      Condition = {
+        StringEquals = {
+          "${replace(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://", "")}:sub" = "system:serviceaccount:kube-system:ebs-csi-controller-sa"
+          "${replace(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://", "")}:aud" = "sts.amazonaws.com"
+        }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "ebs_csi" {
+  role       = aws_iam_role.ebs_csi.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
+}
+
+resource "aws_eks_addon" "ebs_csi" {
+  cluster_name             = aws_eks_cluster.main.name
+  addon_name               = "aws-ebs-csi-driver"
+  service_account_role_arn = aws_iam_role.ebs_csi.arn
+
+  depends_on = [aws_eks_node_group.main, aws_iam_role_policy_attachment.ebs_csi]
 }
 
 resource "aws_iam_role" "lbc" {
@@ -414,5 +418,25 @@ resource "helm_release" "lbc" {
     },
   ]
 
-  depends_on = [aws_iam_role_policy.lbc, aws_eks_addon.coredns, aws_eks_access_policy_association.creator]
+  depends_on = [aws_iam_role_policy.lbc, aws_eks_addon.coredns]
+}
+
+resource "kubernetes_storage_class_v1" "gp2" {
+  metadata {
+    name = "gp2"
+    annotations = {
+      "storageclass.kubernetes.io/is-default-class" = "true"
+    }
+  }
+
+  storage_provisioner    = "ebs.csi.aws.com"
+  reclaim_policy         = "Delete"
+  volume_binding_mode    = "WaitForFirstConsumer"
+  allow_volume_expansion = true
+
+  parameters = {
+    type = "gp2"
+  }
+
+  depends_on = [aws_eks_addon.ebs_csi]
 }

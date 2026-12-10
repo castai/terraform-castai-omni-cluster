@@ -12,6 +12,7 @@ Terraform creates:
 - A regional NAT gateway for EKS outbound traffic.
 - CAST AI onboarding and autoscaling configuration.
 - Omni-Connect with a private control-plane Service.
+- The AWS EBS CSI addon and a `gp2` StorageClass for PostgreSQL.
 - A native AWS edge location and a shared node template.
 - DRA GPU configuration and templates for the main region and US edge.
 - An edge VPC with private subnets and a regional NAT gateway.
@@ -104,7 +105,7 @@ terraform apply
 ## Verify
 
 ```sh
-export KUBECONFIG="$(pwd)/.kubeconfig"
+aws eks update-kubeconfig --name <cluster_name> --region <region>
 kubectl get nodes
 kubectl get pods -n castai-agent -o wide
 ```

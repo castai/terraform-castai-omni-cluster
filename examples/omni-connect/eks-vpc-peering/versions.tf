@@ -14,9 +14,9 @@ terraform {
       source  = "hashicorp/helm"
       version = ">= 3.1.0, < 4.0.0"
     }
-    local = {
-      source  = "hashicorp/local"
-      version = "~> 2.5"
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = ">= 2.35.0, < 4.0.0"
     }
     time = {
       source  = "hashicorp/time"
