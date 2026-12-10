@@ -1,0 +1,8 @@
+.kubeconfig
+.edge_ssh_key
+.edge_known_hosts
+.terraform/
+.terraform.lock.hcl
+*.tfstate*
+terraform.tfvars
+*.auto.tfvars
