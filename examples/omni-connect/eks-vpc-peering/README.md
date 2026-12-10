@@ -168,3 +168,7 @@ shared template.
 ```sh
 terraform destroy
 ```
+
+Before removing the AWS Load Balancer Controller, Terraform waits for all VPC load balancers
+to disappear. The wait has a ten-minute timeout. Set `AWS_PROFILE` when your environment
+requires it.

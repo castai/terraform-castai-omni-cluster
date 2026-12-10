@@ -418,6 +418,30 @@ resource "helm_release" "lbc" {
     },
   ]
 
+  # Omni is destroyed before LBC because helm_release.omni depends on this release.
+  # Give the controller time to remove its cloud load balancers before deleting it.
+  provisioner "local-exec" {
+    when = destroy
+
+    command = <<-EOT
+      set -e
+      for attempt in $(seq 1 60); do
+        remaining=$(aws elbv2 describe-load-balancers \
+          --region "${self.set[1].value}" \
+          --query "length(LoadBalancers[?VpcId==\`${self.set[2].value}\`].LoadBalancerArn)" \
+          --output text)
+        if [ "$remaining" = "0" ]; then
+          echo "All load balancers are deleted from VPC ${self.set[2].value}"
+          exit 0
+        fi
+        echo "Waiting for $remaining load balancer(s), attempt $attempt/60"
+        sleep 10
+      done
+      echo "Timed out after 10 minutes waiting for load balancer deletion"
+      exit 1
+    EOT
+  }
+
   depends_on = [aws_iam_role_policy.lbc, aws_eks_addon.coredns]
 }
 
