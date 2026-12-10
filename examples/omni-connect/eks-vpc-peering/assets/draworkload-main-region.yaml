@@ -50,6 +50,20 @@ spec:
           operator: Equal
           value: dra-main-region
           effect: NoSchedule
+        - key: nvidia.com/gpu
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+        - key: nvidia.com/gpu.mig
+          operator: Exists
+          effect: NoSchedule
+        - key: virtual-node.omni.cast.ai/not-allowed
+          operator: Equal
+          value: "true"
+          effect: NoExecute
+        - key: omni.cast.ai/edge
+          operator: Exists
+          effect: NoSchedule
       nodeSelector:
         scheduling.cast.ai/node-template: "dra-main-region"
       resourceClaims:
