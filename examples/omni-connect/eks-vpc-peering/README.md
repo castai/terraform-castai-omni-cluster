@@ -12,7 +12,7 @@ Terraform creates:
 - A regional NAT gateway for EKS outbound traffic.
 - CAST AI onboarding and autoscaling configuration.
 - Omni-Connect with a private control-plane Service.
-- The AWS EBS CSI addon and a `gp2` StorageClass for PostgreSQL.
+- The AWS EBS CSI addon and the default `gp2` StorageClass for PostgreSQL.
 - A native AWS edge location and a shared node template.
 - DRA GPU configuration and templates for the main region and US edge.
 - An edge VPC with private subnets and a regional NAT gateway.
@@ -50,15 +50,12 @@ VPC CIDR is `10.60.0.0/16` in `main.tf`.
 The EKS VPC uses `10.40.0.0/16`. Keep every edge CIDR distinct from the EKS CIDR and other
 edge CIDRs.
 
-The chart comes from `castai-helm/omni-connect`. Its Terraform repository URL is
-`https://castai.github.io/helm-charts`. The default chart and image versions are:
-
 ```hcl
 chart_version = "1.0.0-rc.2"
 image_tag     = "v1.0.0-rc.2"
 ```
 
-See `variables.tf` for the registry variables and other options.
+See `variables.tf` for registry and other options.
 
 ## Add more AWS edge regions
 
@@ -90,7 +87,7 @@ Use these steps for each additional region:
    ```
 
 Each module requires explicit zones. Static names keep subnet counts known during planning.
-The default US module uses `us-east-2a`, `us-east-2b`, and `us-east-2c`.
+The default US module uses only `us-east-2a`.
 
 The shared Omni node template and spot-only DRA template automatically include every entry.
 The `dra_us_edge` template remains specific to the default US edge.
@@ -109,9 +106,6 @@ aws eks update-kubeconfig --name <cluster_name> --region <region>
 kubectl get nodes
 kubectl get pods -n castai-agent -o wide
 ```
-
-The private control-plane Service must have an internal NLB address. Gateway pods remain
-active, but the chart does not create gateway load balancers.
 
 Useful outputs:
 
