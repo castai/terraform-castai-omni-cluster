@@ -1,0 +1,103 @@
+locals {
+  ns           = "castai-agent"
+  omninet_cidr = "100.127.0.0/16"
+}
+
+resource "castai_omni_cluster" "this" {
+  cluster_id      = module.castai_eks_cluster.cluster_id
+  organization_id = module.castai_eks_cluster.organization_id
+
+  status = {
+    provisioning_mode = "NATIVE"
+    pod_cidr          = local.vpc_cidr
+  }
+
+  depends_on = [helm_release.omni]
+}
+
+locals {
+  omni_image_tag      = coalesce(var.image_tag, var.chart_version)
+  omni_image_registry = coalesce(var.image_registry, "ghcr.io/castai/images")
+}
+
+resource "helm_release" "omni" {
+  name             = "omni-connect"
+  namespace        = local.ns
+  create_namespace = true
+  wait             = true
+  wait_for_jobs    = true
+  timeout          = 900
+
+  repository = var.registry
+  chart      = "omni-connect"
+  version    = var.chart_version
+
+  values = [yamlencode({
+    castai = {
+      apiUrl         = var.castai_api_url
+      organizationID = module.castai_eks_cluster.organization_id
+      clusterID      = module.castai_eks_cluster.cluster_id
+      apiKey         = var.castai_api_token
+    }
+    clusterAgent = {
+      image = { repository = "${local.omni_image_registry}/omni-cluster-agent", tag = local.omni_image_tag }
+    }
+    controlPlane = {
+      service = {
+        public = {
+          enabled = false
+        }
+        private = {
+          enabled = true
+          type    = "LoadBalancer"
+          annotations = {
+            "service.beta.kubernetes.io/aws-load-balancer-scheme"          = "internal"
+            "service.beta.kubernetes.io/aws-load-balancer-type"            = "external"
+            "service.beta.kubernetes.io/aws-load-balancer-nlb-target-type" = "ip"
+          }
+        }
+      }
+      workloadIdentity = {
+        # Enables the edge metadata proxy: pods on the edge assume the
+        # role annotated on their service account at STS.
+        aws = true
+      }
+      postgres = {
+        persistence = {
+          # EKS provides this storage class by default.
+          storageClass = "gp2"
+        }
+      }
+    }
+    omninet = {
+      # In-cluster control plane URL: the edge resolves it through the
+      # omninet overlay, no public endpoint needed.
+      controlURL = "http://omni-controlplane.${local.ns}.svc.cluster.local:443"
+      nodeAgent = {
+        image = { repository = "${local.omni_image_registry}/omni-node-agent", tag = local.omni_image_tag }
+      }
+      gatewayLB             = { enabled = false }
+      cidr                  = local.omninet_cidr
+      kubeletProxyTokenAuth = true
+      # Virtual nodes: every edge gets a forwarding pod, and the edge
+      # kubelet joins with that pod's IP as its node IP - the EKS API
+      # server dials an ordinary pod address, so nothing of the omninet
+      # overlay is routed in the VPC.
+      virtualNodes = true
+      # The edge's identity on EKS: the kubelet proxy assumes the edge role
+      # with the node name as its STS session, and the EC2 access entry
+      # maps it to system:node:<node name>.
+      kubeletAWS = {
+        nodeRoleARN  = aws_iam_role.edge.arn
+        clusterName  = var.cluster_name
+        nodeIdentity = true
+        # EKS never issues the standard kubelet-serving certificates for
+        # nodes it did not launch; the edge requests one through the
+        # app-serving signer and the chart's CSR approver signs it.
+        servingSigner = "beta.eks.amazonaws.com/app-serving"
+      }
+    }
+  })]
+
+  depends_on = [helm_release.lbc, aws_eks_access_entry.edge]
+}

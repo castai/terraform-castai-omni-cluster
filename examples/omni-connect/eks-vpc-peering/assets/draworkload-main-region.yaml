@@ -1,0 +1,78 @@
+# 1) DRA on the main EKS region (node template: dra-main-region).
+# Accepts either a whole GPU (A10G / L4) or an RTX MIG slice (1g.16gb / 1g.24gb).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dra-main-region
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: gpu-whole-or-mig
+  namespace: dra-main-region
+spec:
+  spec:
+    devices:
+      requests:
+        - name: gpu
+          exactly:
+            deviceClassName: nvidia-gpu-generic
+            allocationMode: ExactCount
+            count: 1
+            selectors:
+              - cel:
+                  expression: |
+                    (device.attributes["gpu.nvidia.com"].type == "mig" &&
+                     (device.attributes["gpu.nvidia.com"].profile == "1g.16gb" ||
+                      device.attributes["gpu.nvidia.com"].profile == "1g.24gb")) ||
+                    (device.attributes["gpu.nvidia.com"].type == "gpu" &&
+                     (device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*a10g.*") ||
+                      device.attributes["gpu.nvidia.com"].productName.lowerAscii().matches(".*\\bl4\\b.*")))
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpu-claim-main-region
+  namespace: dra-main-region
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: gpu-claim-main-region}
+  template:
+    metadata:
+      labels: {app: gpu-claim-main-region}
+    spec:
+      tolerations:
+        - key: scheduling.cast.ai/spot
+          operator: Exists
+          effect: NoSchedule
+        - key: scheduling.cast.ai/node-template
+          operator: Equal
+          value: dra-main-region
+          effect: NoSchedule
+        - key: nvidia.com/gpu
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+        - key: nvidia.com/gpu.mig
+          operator: Exists
+          effect: NoSchedule
+        - key: virtual-node.omni.cast.ai/not-allowed
+          operator: Equal
+          value: "true"
+          effect: NoExecute
+        - key: omni.cast.ai/edge
+          operator: Exists
+          effect: NoSchedule
+      nodeSelector:
+        scheduling.cast.ai/node-template: "dra-main-region"
+      resourceClaims:
+        - name: gpu
+          resourceClaimTemplateName: gpu-whole-or-mig
+      containers:
+        - name: placeholder
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            claims:
+              - name: gpu
