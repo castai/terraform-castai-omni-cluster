@@ -27,13 +27,13 @@ variable "node_instance_type" {
 variable "chart_version" {
   description = "omni-connect Helm chart version"
   type        = string
-  default     = "1.0.0-rc.2"
+  default     = "1.0.0-rc.3"
 }
 
 variable "image_tag" {
   description = "omni-cluster-agent / omni-node-agent image tag"
   type        = string
-  default     = "v1.0.0-rc.2"
+  default     = "v1.0.0-rc.3"
 }
 
 variable "registry" {
