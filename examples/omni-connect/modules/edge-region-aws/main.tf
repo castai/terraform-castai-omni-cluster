@@ -325,7 +325,7 @@ resource "castai_edge_location" "this" {
   cluster_id         = var.cluster_id
   organization_id    = var.organization_id
   control_plane_mode = "NATIVE"
-  control_plane      = {}
+  control_plane      = { ha = true }
   networking         = null
   liqo               = null
   description        = var.description

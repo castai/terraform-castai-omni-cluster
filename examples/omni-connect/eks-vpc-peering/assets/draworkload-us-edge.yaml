@@ -68,7 +68,7 @@ spec:
           effect: NoSchedule
       nodeSelector:
         scheduling.cast.ai/node-template: "dra-us-edge"
-        omni.cast.ai/edge-location-name: "us-east-2"
+        topology.kubernetes.io/region: "us-east-2"
       resourceClaims:
         - name: gpu
           resourceClaimTemplateName: gpu-whole-or-mig
