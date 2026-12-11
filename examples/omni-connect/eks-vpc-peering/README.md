@@ -82,8 +82,8 @@ Use these steps for each additional region:
 
    ```hcl
    edge_locations = {
-     (data.aws_region.edge_us_east_2.region) = module.castai_edge_location_us_east_2
-     "eu-central-1"                           = module.castai_edge_location_eu
+     "us-east-2"   = module.castai_edge_location_us_east_2
+     "eu-central-1" = module.castai_edge_location_eu
    }
    ```
 

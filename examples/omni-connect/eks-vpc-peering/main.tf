@@ -27,13 +27,10 @@ provider "helm" {
 
 data "aws_caller_identity" "current" {}
 
-data "aws_region" "edge_us_east_2" {
-  provider = aws.edge_us_east_2
-}
-
 locals {
+  # Edge locations included into autoscaler node templates.
   edge_locations = {
-    (data.aws_region.edge_us_east_2.region) = module.castai_edge_location_us_east_2
+    "us-east-2" = module.castai_edge_location_us_east_2
   }
 }
 
