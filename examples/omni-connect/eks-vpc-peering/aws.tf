@@ -204,5 +204,11 @@ resource "helm_release" "lbc" {
   }
 
   # Keep NAT and private routes until Omni releases finish deleting their load balancers.
-  depends_on = [aws_iam_role_policy.lbc, module.eks, module.vpc.natgw_ids, module.vpc.private_route_table_ids]
+  depends_on = [
+    aws_iam_role_policy.lbc,
+    module.eks,
+    module.vpc.natgw_ids,
+    module.vpc.private_nat_gateway_route_ids,
+    module.vpc.private_route_table_ids,
+  ]
 }
