@@ -72,6 +72,15 @@ module "eks" {
   }
 }
 
+resource "aws_vpc_security_group_ingress_rule" "node_geneve" {
+  security_group_id            = module.eks.node_security_group_id
+  referenced_security_group_id = module.eks.node_security_group_id
+  description                  = "Geneve between cloud nodes"
+  ip_protocol                  = "udp"
+  from_port                    = 6081
+  to_port                      = 6081
+}
+
 resource "aws_iam_role" "edge" {
   name = "${var.cluster_name}-edge"
 

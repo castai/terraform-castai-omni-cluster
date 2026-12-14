@@ -46,7 +46,7 @@ module "castai_edge_location_us_east_2" {
     aws.edge = aws.edge_us_east_2
   }
 
-  name            = "us-east-2"
+  name            = "${var.cluster_name}-us-east-2"
   description     = "AWS us-east-2 edge location with EKS VPC peering"
   cluster_id      = castai_omni_cluster.this.id
   organization_id = castai_omni_cluster.this.organization_id
