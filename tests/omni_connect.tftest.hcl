@@ -194,8 +194,8 @@ run "reuse_existing_namespace" {
   }
 
   assert {
-    condition     = kubernetes_labels.castai_agent_ns_offloading_label[0].metadata[0].name == "platform-omni"
-    error_message = "The Omni scheduling label must target the configured namespace"
+    condition     = kubernetes_labels.castai_agent_ns_offloading_label[0].metadata[0].name == "castai-agent"
+    error_message = "The Omni scheduling label must continue to target the CAST AI agent namespace"
   }
 }
 

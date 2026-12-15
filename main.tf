@@ -256,7 +256,7 @@ resource "kubernetes_labels" "castai_agent_ns_offloading_label" {
   kind        = "Namespace"
 
   metadata {
-    name = local.omni_namespace
+    name = "castai-agent"
   }
 
   labels = {
