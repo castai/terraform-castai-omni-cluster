@@ -137,6 +137,21 @@ resource "terraform_data" "omni_connect_configuration" {
 }
 
 resource "kubernetes_namespace_v1" "omni" {
+  count = var.create_namespace ? 1 : 0
+
+  metadata {
+    name = local.omni_namespace
+  }
+
+  lifecycle {
+    # CAST AI onboarding and kubernetes_labels may own namespace metadata.
+    ignore_changes = [metadata[0].labels, metadata[0].annotations]
+  }
+}
+
+data "kubernetes_namespace_v1" "omni" {
+  count = var.create_namespace ? 0 : 1
+
   metadata {
     name = local.omni_namespace
   }
@@ -153,7 +168,7 @@ resource "kubernetes_secret_v1" "api_token" {
     "CASTAI_AGENT_TOKEN" = var.api_token
   }
 
-  depends_on = [kubernetes_namespace_v1.omni]
+  depends_on = [kubernetes_namespace_v1.omni, data.kubernetes_namespace_v1.omni]
 }
 
 module "omni_connect_eks" {

@@ -36,13 +36,13 @@ This Terraform module enables CAST AI Omni functionality for a Kubernetes cluste
 
 This module creates the necessary Kubernetes resources for CAST AI Omni:
 
-1. **Kubernetes Namespace** (`castai-agent` by default, configurable with `namespace`) - Namespace for CAST AI components
+1. **Kubernetes Namespace** (`castai-agent` by default, configurable with `namespace`) - Namespace for CAST AI components. Set `create_namespace = false` to reuse an existing namespace without managing its lifecycle.
 2. **Kubernetes Secret** - Contains the CAST AI API token for agent authentication
 3. **CAST AI Omni Cluster Resource** - Enables Omni functionality in CAST AI
 4. **CAST AI Omni Agent Helm Chart** (optional, skippable with `skip_helm = true`) - Manages cluster connectivity and operations
 5. **ConfigMap with Helm Values** (created when `skip_helm = true`) - Provides Helm values for GitOps-based deployment
 
-**Note**: When `skip_helm = true`, the module creates only the namespace, secret, ConfigMap, and CAST AI Omni cluster resource, allowing you to manage the Helm chart installation via GitOps tools like ArgoCD or Flux.
+**Note**: When `skip_helm = true`, the module creates only the namespace (unless `create_namespace = false`), secret, ConfigMap, and CAST AI Omni cluster resource, allowing you to manage the Helm chart installation via GitOps tools like ArgoCD or Flux.
 
 ## Optional self-hosted Omni-Connect installation
 
@@ -520,7 +520,7 @@ The module includes cloud-specific submodules for optimal Liqo configuration:
 
 The module ensures proper installation order by:
 
-1. **Namespace and Secret Creation** - Creates the configured namespace (default `castai-agent`) and API token secret
+1. **Namespace and Secret Creation** - Creates the configured namespace (default `castai-agent`) and API token secret. With `create_namespace = false`, the namespace must already exist and is only read, so it is not deleted by `terraform destroy`.
 2. **CAST AI Omni Cluster** - Enables Omni functionality in CAST AI
 3. **CAST AI Omni Agent Installation** (when `skip_helm = false`, default):
    - Installs the CAST AI Omni Agent Helm chart with the configured values
@@ -567,7 +567,7 @@ MIT
 
 | Name | Version |
 |------|---------|
-| <a name="provider_castai"></a> [castai](#provider\_castai) | 9.26.0 |
+| <a name="provider_castai"></a> [castai](#provider\_castai) | 9.30.0 |
 | <a name="provider_helm"></a> [helm](#provider\_helm) | 3.3.0 |
 | <a name="provider_kubernetes"></a> [kubernetes](#provider\_kubernetes) | 3.6.0 |
 | <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
@@ -595,6 +595,7 @@ MIT
 | [kubernetes_secret_v1.api_token](https://registry.terraform.io/providers/hashicorp/kubernetes/latest/docs/resources/secret_v1) | resource |
 | [terraform_data.omni_connect_configuration](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 | [terraform_data.pod_cidr_validation](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
+| [kubernetes_namespace_v1.omni](https://registry.terraform.io/providers/hashicorp/kubernetes/latest/docs/data-sources/namespace_v1) | data source |
 
 ## Inputs
 
@@ -607,6 +608,7 @@ MIT
 | <a name="input_cluster_name"></a> [cluster\_name](#input\_cluster\_name) | CAST AI cluster name | `string` | n/a | yes |
 | <a name="input_cluster_region"></a> [cluster\_region](#input\_cluster\_region) | Not used. This variable is kept for backwards compatibility, will be removed in the future. | `string` | `""` | no |
 | <a name="input_cluster_zone"></a> [cluster\_zone](#input\_cluster\_zone) | Not used. This variable is kept for backwards compatibility, will be removed in the future. | `string` | `""` | no |
+| <a name="input_create_namespace"></a> [create\_namespace](#input\_create\_namespace) | Whether to create the Kubernetes namespace. Set to false to reuse an existing namespace without managing its lifecycle. | `bool` | `true` | no |
 | <a name="input_install_omni_connect"></a> [install\_omni\_connect](#input\_install\_omni\_connect) | Install Omni-Connect and its self-hosted control plane instead of omni-agent and register the cluster with NATIVE | `bool` | `false` | no |
 | <a name="input_ipam_external_cidr"></a> [ipam\_external\_cidr](#input\_ipam\_external\_cidr) | Override Liqo IPAM externalCIDR. If not set, it will be allocated automatically by Liqo | `string` | `null` | no |
 | <a name="input_ipam_internal_cidr"></a> [ipam\_internal\_cidr](#input\_ipam\_internal\_cidr) | Override Liqo IPAM internalCIDR. If not set, it will be allocated automatically by Liqo | `string` | `null` | no |

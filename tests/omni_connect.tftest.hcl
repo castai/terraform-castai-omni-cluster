@@ -63,6 +63,40 @@ run "disabled_by_default" {
     condition     = castai_omni_cluster.this.status.omni_agent_version == var.omni_agent_chart_version
     error_message = "The default configuration must preserve omni_agent_version"
   }
+
+  assert {
+    condition     = length(kubernetes_namespace_v1.omni) == 1 && length(data.kubernetes_namespace_v1.omni) == 0
+    error_message = "The default configuration must create the namespace"
+  }
+}
+
+run "existing_namespace" {
+  command = plan
+
+  variables {
+    create_namespace = false
+    namespace        = "existing-castai-agent"
+  }
+
+  assert {
+    condition     = length(kubernetes_namespace_v1.omni) == 0 && length(data.kubernetes_namespace_v1.omni) == 1
+    error_message = "Disabling namespace creation must read rather than manage the namespace"
+  }
+
+  assert {
+    condition     = data.kubernetes_namespace_v1.omni[0].metadata[0].name == "existing-castai-agent"
+    error_message = "The existing namespace data source must use the configured name"
+  }
+
+  assert {
+    condition     = kubernetes_secret_v1.api_token.metadata[0].namespace == "existing-castai-agent"
+    error_message = "The API token Secret must be created in the existing namespace"
+  }
+
+  assert {
+    condition     = helm_release.omni_agent[0].namespace == "existing-castai-agent"
+    error_message = "The Omni Agent must be installed in the existing namespace"
+  }
 }
 
 run "disabled_gitops" {
@@ -179,7 +213,7 @@ run "enabled_custom_namespace" {
   }
 
   assert {
-    condition     = kubernetes_namespace_v1.omni.metadata[0].name == "platform-omni"
+    condition     = kubernetes_namespace_v1.omni[0].metadata[0].name == "platform-omni"
     error_message = "The configured namespace must be used for the Omni-Connect resources"
   }
 
