@@ -141,6 +141,12 @@ variable "namespace" {
   }
 }
 
+variable "create_namespace" {
+  description = "Whether to create the Kubernetes namespace. Set to false to reuse an existing namespace without managing its lifecycle."
+  type        = bool
+  default     = true
+}
+
 variable "install_omni_connect" {
   description = "Install Omni-Connect and its self-hosted control plane instead of omni-agent and register the cluster with NATIVE"
   type        = bool
