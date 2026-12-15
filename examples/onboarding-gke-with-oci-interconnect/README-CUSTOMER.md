@@ -1,110 +1,78 @@
-# Connecting Your GCP VPC to OCI — Customer Guide
+# Customer guide: connect your GKE network to OCI
 
-This guide walks **you (the GCP organization)** through establishing a
-private interconnect between your GCP VPC and our OCI VCN, using GCP
-Partner Interconnect ↔ OCI FastConnect (Google Cloud).
+Run the `gcp/` stack in your own GCP project. It adds private connectivity
+between your existing GKE network and the OCI operator's VCN using GCP
+Partner Interconnect and OCI FastConnect.
 
-**What you'll do:** run one small Terraform stack (~5 minutes) that adds a
-Cloud Router, a VLAN attachment, and one firewall rule to your existing
-VPC — then share two values with us. We handle everything on the OCI side.
+Your GKE cluster must already be onboarded to CAST AI with Omni enabled.
+The stack does not create a cluster, VPC, subnet, VM, or public endpoint.
 
-**What this does NOT do:** it does not create or modify your VPC, subnets,
-VMs, or any existing firewall rules. It does not give us any credentials
-or access to your project — the only things you share with us are a
-_pairing key_ and your _subnet CIDR_ (see "What gets shared" below).
+## 1. Agree on the network inputs
 
----
+Before applying, agree with the OCI operator on:
 
-## 1. Prerequisites
+- the OCI VCN CIDR, which must not overlap your GKE node, pod, or service
+  CIDRs;
+- the interconnect region and bandwidth;
+- MTU (the OCI example defaults to 1500);
+- a secure channel for the pairing key and CAST AI credentials.
 
-| Requirement                                            | How to check / set up                                               |
-| ------------------------------------------------------ | ------------------------------------------------------------------- |
-| Terraform >= 1.5                                       | `terraform version`                                                 |
-| gcloud CLI, authenticated                              | `gcloud auth application-default login`                             |
-| IAM role `roles/compute.networkAdmin` on the project   | ask your GCP admin                                                  |
-| Compute Engine API enabled                             | `gcloud services enable compute.googleapis.com --project=<project>` |
-| An existing VPC + subnet in the interconnect region    | you already have this                                               |
-| Subnet CIDR that does **not** overlap our OCI VCN CIDR | we'll agree on CIDRs together before you start                      |
+## 2. Configure and apply
 
-## 2. Fill in your values
+You need Terraform >= 1.10, an authenticated GCP identity, Compute Engine
+API access, and permission to read GKE and manage the relevant network
+resources.
 
 ```sh
 cd gcp
 cp terraform.tfvars.example terraform.tfvars
 ```
 
-Edit `terraform.tfvars`:
-
-```hcl
-gcp_project     = "your-gcp-project-id"
-gcp_vpc_name    = "your-existing-vpc-name"
-gcp_subnet_name = "your-existing-subnet-name"
-oci_vcn_cidr    = "<CIDR we share with you>"   # e.g. 10.0.2.0/24
-```
-
-That's all — every other variable has a sensible default.
-
-## 3. Apply
+Set the project, region, existing GKE cluster/network, OCI VCN CIDR, and
+`gcp_firewall_target_tags`. The tags must identify the GKE nodes or
+load-balancer backends that should receive Omni traffic. The stack checks
+that the supplied VPC and subnet are the ones used by the GKE cluster.
 
 ```sh
 terraform init
-terraform plan    # review: 3 resources to create, 0 to change/destroy
+terraform plan
 terraform apply
 ```
 
-Expected result: **3 resources created** — a Cloud Router, a VLAN
-attachment, and a firewall rule named `omnipoc-allow-oci-ingress`.
+Three resources are created: a Cloud Router, one pre-activated PARTNER VLAN
+attachment, and a firewall rule limited to TCP 8443/8132 and UDP 51840 from
+the OCI VCN to the configured tags.
 
-## 4. Share the outputs with us
+## 3. Share the handoff values
 
 ```sh
 terraform output -raw gcp_pairing_key
 terraform output -raw gcp_subnet_cidr
+terraform output -json gke_pod_cidrs
+terraform output -raw gke_service_cidr
 ```
 
-Send us these two values.
+Send these values through the agreed secure channel. The pairing key is
+sensitive; do not paste it into tickets, committed files, or public chat.
+No GCP credential is required by the OCI stack.
 
-Once we provision our side with the pairing key, **BGP establishes
-automatically within a few minutes**. You can watch it happen:
+## 4. Verify
+
+After the OCI operator applies its stack, check BGP:
 
 ```sh
-gcloud compute routers get-status omnipoc-gcp-oci-router \
+gcloud compute routers get-status <router-name> \
   --region=<your-region> --project=<your-project>
-# look for: status: UP, bgpPeerState: Established
 ```
 
-## 5. Verify connectivity
+Then verify the Omni internal load balancers and edge-node join with the
+OCI operator. BGP alone is not sufficient validation.
 
-Once we confirm BGP is up, ping or curl any of our OCI test endpoints
-from a VM in your VPC (we'll share private IPs):
+## Teardown
 
-```sh
-ping -c 4 <oci-private-ip>
-curl http://<oci-private-ip>
-```
+Coordinate with the OCI operator so its virtual circuit and edge location
+are removed first. Then run `terraform destroy` in `gcp/`. Only the router,
+attachment, and firewall rule created by this stack are removed.
 
----
-
-## What gets created in your project
-
-| Resource        | Name (default)               | Purpose                                               |
-| --------------- | ---------------------------- | ----------------------------------------------------- |
-| Cloud Router    | `omnipoc-gcp-oci-router`     | BGP speaker for the interconnect                      |
-| VLAN attachment | `omnipoc-gcp-oci-attachment` | the interconnect itself (PARTNER type, pre-activated) |
-| Firewall rule   | `omnipoc-allow-oci-ingress`  | allows traffic from our OCI VCN CIDR into your VPC    |
-
-Nothing else is touched. `terraform destroy` removes exactly these three
-resources.
-
-## Tearing down
-
-When the PoC is over (coordinate with us first so we can remove our
-virtual circuit):
-
-```sh
-cd gcp
-terraform destroy
-```
-
-This removes the attachment, router, and firewall rule. Your VPC, subnet,
-and VMs are untouched.
+A single attachment is not highly available. Use a second attachment and
+virtual circuit for production.

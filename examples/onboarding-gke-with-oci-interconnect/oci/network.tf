@@ -1,55 +1,44 @@
-# ==============================================================================
-# OCI SIDE - NETWORK (VCN, IGW, NAT, SUBNETS, ROUTING, SECURITY)
-# Two subnets:
-#   - PRIVATE subnet (prohibit_public_ip_on_vnic = true) for workloads that
-#     must never receive public IPs (e.g. CAST AI Omni edge locations -
-#     Omni provisioning REQUIRES a private subnet). Outbound internet
-#     (bootstrap, image pulls) goes through a NAT gateway.
-#   - PUBLIC subnet for the test/debug VM, so it keeps a public IP for
-#     direct SSH.
-# Both use DEDICATED route tables and security lists (created below) instead
-# of the VCN defaults, so this stack never adopts or replaces rules that
-# might pre-exist on the VCN.
-# ==============================================================================
+# Private OCI network used by both FastConnect and the Omni edge location.
+# The subnet has no public IPs and uses NAT for bootstrap and image pulls.
 
-# VCN
+locals {
+  gcp_route_cidrs = distinct(concat(
+    [var.gcp_subnet_cidr, var.gke_service_cidr],
+    var.gke_pod_cidrs,
+  ))
+
+  common_tags = merge(var.tags, {
+    "cast-omni:cluster-id" = var.cluster_id
+  })
+}
+
 resource "oci_core_vcn" "vcn" {
   compartment_id = var.oci_compartment_id
   cidr_block     = var.oci_vcn_cidr
   display_name   = var.oci_vcn_name
+  freeform_tags  = local.common_tags
 }
 
-# Internet Gateway - needed for direct SSH to the test VM's public IP
-resource "oci_core_internet_gateway" "igw" {
-  count          = var.oci_vm_public_ip ? 1 : 0
-  compartment_id = var.oci_compartment_id
-  vcn_id         = oci_core_vcn.vcn.id
-  enabled        = true
-  display_name   = "omnipoc-igw"
-}
-
-# NAT Gateway - outbound internet for the private subnet (workloads there
-# need it for bootstrap and image pulls; they have no public IPs)
 resource "oci_core_nat_gateway" "nat" {
   compartment_id = var.oci_compartment_id
   vcn_id         = oci_core_vcn.vcn.id
-  display_name   = "omnipoc-nat-gw"
+  display_name   = "${var.oci_vcn_name}-nat"
+  freeform_tags  = local.common_tags
 }
 
-# ------------------------------------------------------------------------------
-# PRIVATE SUBNET (no public IPs - e.g. CAST AI Omni edge location)
-# ------------------------------------------------------------------------------
-
-# Route table: GCP via DRG + internet via NAT
-resource "oci_core_route_table" "subnet" {
+resource "oci_core_route_table" "private" {
   compartment_id = var.oci_compartment_id
   vcn_id         = oci_core_vcn.vcn.id
-  display_name   = "omnipoc-private-rt"
+  display_name   = "${var.oci_vcn_name}-private-rt"
+  freeform_tags  = local.common_tags
 
-  route_rules {
-    destination       = var.gcp_subnet_cidr
-    destination_type  = "CIDR_BLOCK"
-    network_entity_id = oci_core_drg.drg.id
+  dynamic "route_rules" {
+    for_each = local.gcp_route_cidrs
+    content {
+      destination       = route_rules.value
+      destination_type  = "CIDR_BLOCK"
+      network_entity_id = oci_core_drg.drg.id
+    }
   }
 
   route_rules {
@@ -59,114 +48,139 @@ resource "oci_core_route_table" "subnet" {
   }
 }
 
-# Security list: all ingress from GCP and from inside the VCN
-resource "oci_core_security_list" "subnet" {
+resource "oci_core_network_security_group" "omni" {
   compartment_id = var.oci_compartment_id
   vcn_id         = oci_core_vcn.vcn.id
-  display_name   = "omnipoc-private-sl"
+  display_name   = "${var.oci_vcn_name}-omni"
+  freeform_tags  = local.common_tags
+}
 
-  egress_security_rules {
-    destination = "0.0.0.0/0"
-    protocol    = "all"
-    stateless   = false
-  }
+# Omni node-to-node traffic within the VCN.
+resource "oci_core_network_security_group_security_rule" "vcn_bgp" {
+  network_security_group_id = oci_core_network_security_group.omni.id
+  direction                 = "INGRESS"
+  protocol                  = "6"
+  source                    = var.oci_vcn_cidr
+  source_type               = "CIDR_BLOCK"
+  stateless                 = false
 
-  ingress_security_rules {
-    source    = var.gcp_subnet_cidr
-    protocol  = "all"
-    stateless = false
-  }
-
-  ingress_security_rules {
-    source    = var.oci_vcn_cidr
-    protocol  = "all"
-    stateless = false
+  tcp_options {
+    destination_port_range {
+      min = 179
+      max = 179
+    }
   }
 }
 
-# Private subnet - prohibit_public_ip_on_vnic is REQUIRED by CAST AI Omni
-# provisioning and is IMMUTABLE in OCI (changing it forces replacement)
-resource "oci_core_subnet" "subnet" {
+resource "oci_core_network_security_group_security_rule" "vcn_fou" {
+  network_security_group_id = oci_core_network_security_group.omni.id
+  direction                 = "INGRESS"
+  protocol                  = "17"
+  source                    = var.oci_vcn_cidr
+  source_type               = "CIDR_BLOCK"
+  stateless                 = false
+
+  udp_options {
+    destination_port_range {
+      min = 5555
+      max = 5555
+    }
+  }
+}
+
+# Outbound HTTPS/HTTP for CAST AI, image registries, and OS packages.
+resource "oci_core_network_security_group_security_rule" "internet_https" {
+  network_security_group_id = oci_core_network_security_group.omni.id
+  direction                 = "EGRESS"
+  protocol                  = "6"
+  destination               = "0.0.0.0/0"
+  destination_type          = "CIDR_BLOCK"
+  stateless                 = false
+
+  tcp_options {
+    destination_port_range {
+      min = 443
+      max = 443
+    }
+  }
+}
+
+resource "oci_core_network_security_group_security_rule" "internet_http" {
+  network_security_group_id = oci_core_network_security_group.omni.id
+  direction                 = "EGRESS"
+  protocol                  = "6"
+  destination               = "0.0.0.0/0"
+  destination_type          = "CIDR_BLOCK"
+  stateless                 = false
+
+  tcp_options {
+    destination_port_range {
+      min = 80
+      max = 80
+    }
+  }
+}
+
+resource "oci_core_network_security_group_security_rule" "gcp_konnectivity" {
+  for_each = toset(local.gcp_route_cidrs)
+
+  network_security_group_id = oci_core_network_security_group.omni.id
+  direction                 = "EGRESS"
+  protocol                  = "6"
+  destination               = each.value
+  destination_type          = "CIDR_BLOCK"
+  stateless                 = false
+
+  tcp_options {
+    destination_port_range {
+      min = 8132
+      max = 8132
+    }
+  }
+}
+
+resource "oci_core_network_security_group_security_rule" "gcp_control_plane" {
+  for_each = toset(local.gcp_route_cidrs)
+
+  network_security_group_id = oci_core_network_security_group.omni.id
+  direction                 = "EGRESS"
+  protocol                  = "6"
+  destination               = each.value
+  destination_type          = "CIDR_BLOCK"
+  stateless                 = false
+
+  tcp_options {
+    destination_port_range {
+      min = 8443
+      max = 8443
+    }
+  }
+}
+
+resource "oci_core_network_security_group_security_rule" "gcp_liqo_tunnel" {
+  for_each = toset(local.gcp_route_cidrs)
+
+  network_security_group_id = oci_core_network_security_group.omni.id
+  direction                 = "EGRESS"
+  protocol                  = "17"
+  destination               = each.value
+  destination_type          = "CIDR_BLOCK"
+  stateless                 = false
+
+  udp_options {
+    destination_port_range {
+      min = 51840
+      max = 51840
+    }
+  }
+}
+
+resource "oci_core_subnet" "private" {
   compartment_id             = var.oci_compartment_id
   vcn_id                     = oci_core_vcn.vcn.id
   cidr_block                 = var.oci_subnet_cidr
   display_name               = var.oci_subnet_name
-  route_table_id             = oci_core_route_table.subnet.id
-  security_list_ids          = [oci_core_security_list.subnet.id]
+  route_table_id             = oci_core_route_table.private.id
   prohibit_public_ip_on_vnic = true
-}
-
-# ------------------------------------------------------------------------------
-# PUBLIC SUBNET (test/debug VM)
-# ------------------------------------------------------------------------------
-
-# Route table: GCP via DRG + internet via IGW
-resource "oci_core_route_table" "public" {
-  compartment_id = var.oci_compartment_id
-  vcn_id         = oci_core_vcn.vcn.id
-  display_name   = "omnipoc-public-rt"
-
-  route_rules {
-    destination       = var.gcp_subnet_cidr
-    destination_type  = "CIDR_BLOCK"
-    network_entity_id = oci_core_drg.drg.id
-  }
-
-  dynamic "route_rules" {
-    for_each = var.oci_vm_public_ip ? [1] : []
-    content {
-      destination       = "0.0.0.0/0"
-      destination_type  = "CIDR_BLOCK"
-      network_entity_id = oci_core_internet_gateway.igw[0].id
-    }
-  }
-}
-
-# Security list: all ingress from GCP and VCN, plus SSH from anywhere when
-# the test VM has a public IP
-resource "oci_core_security_list" "public" {
-  compartment_id = var.oci_compartment_id
-  vcn_id         = oci_core_vcn.vcn.id
-  display_name   = "omnipoc-public-sl"
-
-  egress_security_rules {
-    destination = "0.0.0.0/0"
-    protocol    = "all"
-    stateless   = false
-  }
-
-  ingress_security_rules {
-    source    = var.gcp_subnet_cidr
-    protocol  = "all"
-    stateless = false
-  }
-
-  ingress_security_rules {
-    source    = var.oci_vcn_cidr
-    protocol  = "all"
-    stateless = false
-  }
-
-  dynamic "ingress_security_rules" {
-    for_each = var.oci_vm_public_ip ? [1] : []
-    content {
-      source    = "0.0.0.0/0"
-      protocol  = "6" # TCP
-      stateless = false
-      tcp_options {
-        min = 22
-        max = 22
-      }
-    }
-  }
-}
-
-# Public subnet hosting the test VM
-resource "oci_core_subnet" "public" {
-  compartment_id    = var.oci_compartment_id
-  vcn_id            = oci_core_vcn.vcn.id
-  cidr_block        = var.oci_public_subnet_cidr
-  display_name      = var.oci_public_subnet_name
-  route_table_id    = oci_core_route_table.public.id
-  security_list_ids = [oci_core_security_list.public.id]
+  freeform_tags              = local.common_tags
 }
