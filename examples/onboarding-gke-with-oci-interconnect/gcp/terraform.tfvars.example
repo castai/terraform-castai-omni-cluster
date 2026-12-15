@@ -1,0 +1,31 @@
+# ==============================================================================
+# GCP SIDE (INTERCONNECT-ONLY) - EXAMPLE VARIABLES
+# Copy this file to terraform.tfvars and fill in the values.
+#
+#   cp terraform.tfvars.example terraform.tfvars
+#
+# (terraform.tfvars is gitignored - never commit real values)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# REQUIRED - your own project and existing network
+# ------------------------------------------------------------------------------
+gcp_project     = "<your-gcp-project-id>"
+gcp_region      = "us-east4" # must support Partner Interconnect
+gcp_vpc_name    = "<your-existing-vpc-name>"
+gcp_subnet_name = "<your-existing-subnet-name>" # its CIDR is read automatically
+
+# ------------------------------------------------------------------------------
+# REQUIRED - values the OCI organization shares with you
+# ------------------------------------------------------------------------------
+oci_vcn_cidr = "10.0.2.0/24" # confirm with the OCI org (used for the firewall rule)
+
+# ------------------------------------------------------------------------------
+# OPTIONAL - defaults work, override only if needed
+# ------------------------------------------------------------------------------
+# gcp_router_asn = 16550 # your private ASN - no need to share it with
+# the OCI org; the pairing key encodes the peering
+
+# After `terraform apply`, share these outputs with the OCI org:
+#   - gcp_pairing_key  (they cannot create their virtual circuit without it)
+#   - gcp_subnet_cidr  (for their route table and security list)

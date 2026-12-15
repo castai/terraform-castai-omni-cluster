@@ -1,0 +1,29 @@
+# ==============================================================================
+# OCI SIDE (INTERCONNECT-ONLY) - EXAMPLE VARIABLES
+# Copy this file to terraform.tfvars and fill in the values.
+#
+#   cp terraform.tfvars.example terraform.tfvars
+#
+# (terraform.tfvars is gitignored - never commit real values)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# REQUIRED - your own tenancy
+# ------------------------------------------------------------------------------
+oci_compartment_id = "<your-compartment-ocid>" # ocid1.compartment.oc1..aaaa...
+oci_region         = "us-ashburn-1"            # must match the FastConnect location
+oci_vcn_cidr       = "10.0.2.0/24"             # CIDR for the VCN this stack creates;
+                                               # share it with the GCP org
+
+# ------------------------------------------------------------------------------
+# REQUIRED - values the GCP organization shares with you
+# ------------------------------------------------------------------------------
+gcp_pairing_key = "<pairing-key-from-gcp-org>" # e.g. "d565b819-.../us-east4/1"
+gcp_subnet_cidr = "<gcp-subnet-cidr>"          # e.g. "10.0.1.0/24" - confirm with the GCP org
+
+# ------------------------------------------------------------------------------
+# OPTIONAL - defaults work, override only if needed
+# ------------------------------------------------------------------------------
+# oci_vc_bandwidth       = "1 Gbps"        # 1, 2, 5, 10, 20, 50 Gbps
+# oci_subnet_cidr        = "10.0.2.0/25"   # PRIVATE subnet (no public IPs)
+# oci_public_subnet_cidr = "10.0.2.128/25" # public subnet for the test VM
