@@ -140,6 +140,11 @@ resource "kubernetes_namespace_v1" "omni" {
   metadata {
     name = local.omni_namespace
   }
+
+  lifecycle {
+    # CAST AI onboarding and kubernetes_labels may own namespace metadata.
+    ignore_changes = [metadata[0].labels, metadata[0].annotations]
+  }
 }
 
 # Secret with API token for GitOps (when skip_helm = true)
@@ -365,7 +370,7 @@ resource "kubernetes_labels" "castai_agent_ns_offloading_label" {
   kind        = "Namespace"
 
   metadata {
-    name = "castai-agent"
+    name = local.omni_namespace
   }
 
   labels = {
