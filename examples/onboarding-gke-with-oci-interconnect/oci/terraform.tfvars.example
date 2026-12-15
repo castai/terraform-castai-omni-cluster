@@ -1,29 +1,31 @@
-# ==============================================================================
-# OCI SIDE (INTERCONNECT-ONLY) - EXAMPLE VARIABLES
-# Copy this file to terraform.tfvars and fill in the values.
-#
-#   cp terraform.tfvars.example terraform.tfvars
-#
-# (terraform.tfvars is gitignored - never commit real values)
-# ==============================================================================
+# Copy to terraform.tfvars and replace every placeholder.
+# Never commit terraform.tfvars, credentials, or Terraform state.
 
-# ------------------------------------------------------------------------------
-# REQUIRED - your own tenancy
-# ------------------------------------------------------------------------------
-oci_compartment_id = "<your-compartment-ocid>" # ocid1.compartment.oc1..aaaa...
-oci_region         = "us-ashburn-1"            # must match the FastConnect location
-oci_vcn_cidr       = "10.0.2.0/24"             # CIDR for the VCN this stack creates;
-                                               # share it with the GCP org
+oci_tenancy_id     = "<your-tenancy-ocid>"
+oci_compartment_id = "<your-compartment-ocid>"
+oci_region         = "<fastconnect-and-edge-region>"
+oci_home_region    = "<tenancy-home-region>"
 
-# ------------------------------------------------------------------------------
-# REQUIRED - values the GCP organization shares with you
-# ------------------------------------------------------------------------------
-gcp_pairing_key = "<pairing-key-from-gcp-org>" # e.g. "d565b819-.../us-east4/1"
-gcp_subnet_cidr = "<gcp-subnet-cidr>"          # e.g. "10.0.1.0/24" - confirm with the GCP org
+# Agree non-overlapping CIDRs with the GCP organization.
+oci_vcn_cidr    = "<oci-vcn-cidr>"
+oci_subnet_cidr = "<private-subnet-within-vcn>"
 
-# ------------------------------------------------------------------------------
-# OPTIONAL - defaults work, override only if needed
-# ------------------------------------------------------------------------------
-# oci_vc_bandwidth       = "1 Gbps"        # 1, 2, 5, 10, 20, 50 Gbps
-# oci_subnet_cidr        = "10.0.2.0/25"   # PRIVATE subnet (no public IPs)
-# oci_public_subnet_cidr = "10.0.2.128/25" # public subnet for the test VM
+# Values produced by the GCP stack.
+gcp_pairing_key  = "<pairing-key-from-gcp>"
+gcp_subnet_cidr  = "<gke-subnet-cidr>"
+gke_pod_cidrs    = ["<gke-pod-cidr>"]
+gke_service_cidr = "<gke-service-cidr>"
+
+# Existing CAST AI cluster with Omni already enabled.
+organization_id    = "<castai-organization-id>"
+cluster_id         = "<castai-gke-cluster-id>"
+edge_location_name = "<unique-oci-edge-location-name>"
+
+# Prefer TF_VAR_castai_api_token from a protected environment instead of
+# writing the token here.
+# castai_api_token = "<castai-api-token>"
+
+# Optional overrides:
+# oci_vc_bandwidth = "1 Gbps"
+# oci_vc_mtu       = "MTU_1500" # use MTU_9000 only for a verified jumbo path
+# tags = { ManagedBy = "terraform", Environment = "example" }

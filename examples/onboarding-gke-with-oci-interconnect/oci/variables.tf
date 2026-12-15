@@ -1,100 +1,159 @@
-# ==============================================================================
-# OCI SIDE - VARIABLES
-# Creates the full network (VCN, subnet, routing, security) plus the
-# interconnect (DRG, virtual circuit). The test VM is created separately
-# by ../scripts/setup-oci.sh.
-# Applied by the OCI organization with its own credentials.
-# ==============================================================================
+variable "oci_tenancy_id" {
+  description = "OCI tenancy OCID; must match the configured OCI providers"
+  type        = string
+}
 
 variable "oci_compartment_id" {
-  description = "OCI compartment OCID"
+  description = "OCI compartment OCID for network and edge-location resources"
   type        = string
-  # No default on purpose: set it explicitly in terraform.tfvars.
 }
 
 variable "oci_region" {
-  description = "OCI region"
+  description = "OCI region for FastConnect and the edge location"
   type        = string
-  # No default on purpose: set it explicitly in terraform.tfvars.
 }
 
-# ------------------------------------------------------------------------------
-# Network (created by this stack)
-# ------------------------------------------------------------------------------
+variable "oci_home_region" {
+  description = "OCI tenancy home region for IAM resources"
+  type        = string
+}
+
 variable "oci_vcn_name" {
-  type    = string
-  default = "omnipoc-oci-gcp-vcn"
+  description = "Name of the VCN to create"
+  type        = string
+  default     = "castai-omni-oci-gcp-vcn"
 }
 
 variable "oci_vcn_cidr" {
-  description = "VCN CIDR - share this with the GCP org"
+  description = "VCN CIDR; must not overlap any GKE node, pod, or service CIDR"
   type        = string
-  default     = "10.0.2.0/24"
+
+  validation {
+    condition     = can(cidrnetmask(var.oci_vcn_cidr))
+    error_message = "oci_vcn_cidr must be a valid IPv4 CIDR."
+  }
 }
 
 variable "oci_subnet_name" {
-  type    = string
-  default = "omnipoc-oci-gcp-subnet"
+  description = "Name of the private Omni subnet"
+  type        = string
+  default     = "castai-omni-oci-gcp-private"
 }
 
 variable "oci_subnet_cidr" {
-  description = "CIDR of the PRIVATE subnet (no public IPs; e.g. for CAST AI Omni edge locations). Must be inside the VCN CIDR."
+  description = "Private subnet CIDR contained within oci_vcn_cidr"
   type        = string
-  default     = "10.0.2.0/25"
+
+  validation {
+    condition = can(cidrnetmask(var.oci_subnet_cidr)) && can(cidrnetmask(var.oci_vcn_cidr)) && (
+      contains(
+        cidrsubnets(
+          var.oci_vcn_cidr,
+          tonumber(split("/", var.oci_subnet_cidr)[1]) - tonumber(split("/", var.oci_vcn_cidr)[1])
+        ),
+        var.oci_subnet_cidr
+      ) || var.oci_subnet_cidr == var.oci_vcn_cidr
+    )
+    error_message = "oci_subnet_cidr must be a valid subnet contained within oci_vcn_cidr."
+  }
 }
 
-variable "oci_public_subnet_name" {
-  type    = string
-  default = "omnipoc-oci-gcp-public-subnet"
-}
-
-variable "oci_public_subnet_cidr" {
-  description = "CIDR of the public subnet hosting the test VM (must be inside the VCN CIDR, not overlapping the private subnet)"
-  type        = string
-  default     = "10.0.2.128/25"
-}
-
-variable "oci_vm_public_ip" {
-  description = "true = the test VM gets a public IP: adds the IGW, the 0.0.0.0/0 route, and the SSH-from-anywhere ingress rule"
-  type        = bool
-  default     = true
-}
-
-# ------------------------------------------------------------------------------
-# Interconnect resources (created by this stack)
-# ------------------------------------------------------------------------------
 variable "oci_drg_name" {
-  type    = string
-  default = "omnipoc-oci-gcp-drg"
+  description = "Name of the Dynamic Routing Gateway"
+  type        = string
+  default     = "castai-omni-oci-gcp-drg"
 }
 
 variable "oci_drg_attachment_name" {
-  type    = string
-  default = "omnipoc-gcp-drg-attachment"
+  description = "Name of the DRG attachment"
+  type        = string
+  default     = "castai-omni-oci-gcp-drg-attachment"
 }
 
 variable "oci_vc_name" {
-  type    = string
-  default = "omnipoc-oci-gcp-virtual-circuit"
+  description = "Name of the FastConnect virtual circuit"
+  type        = string
+  default     = "castai-omni-oci-gcp-virtual-circuit"
 }
 
 variable "oci_vc_bandwidth" {
-  description = "FastConnect bandwidth for the virtual circuit (1, 2, 5, 10, 20, 50 Gbps for Google Cloud)"
+  description = "FastConnect bandwidth supported by the Google Cloud provider service"
   type        = string
   default     = "1 Gbps"
 }
 
-# ------------------------------------------------------------------------------
-# Values that must be coordinated with the GCP organization
-# ------------------------------------------------------------------------------
-variable "gcp_pairing_key" {
-  description = "Pairing key from the GCP Partner Interconnect attachment - the GCP org must give you this (output of their stack)"
+variable "oci_vc_mtu" {
+  description = "Virtual-circuit MTU; must match the end-to-end GCP/OCI path"
   type        = string
-  # No default: the apply fails fast with a clear error if it is not provided.
+  default     = "MTU_1500"
+
+  validation {
+    condition     = contains(["MTU_1500", "MTU_9000"], var.oci_vc_mtu)
+    error_message = "Use MTU_1500 or MTU_9000 and verify the complete network path."
+  }
+}
+
+variable "gcp_pairing_key" {
+  description = "Pairing key from the GCP Partner Interconnect attachment"
+  type        = string
+  sensitive   = true
 }
 
 variable "gcp_subnet_cidr" {
-  description = "GCP subnet CIDR - the GCP org must tell you this (used for the route table and security list)"
+  description = "GKE node subnetwork CIDR from the GCP stack output"
   type        = string
-  # No default on purpose: always confirm the real CIDR with the GCP org.
+}
+
+variable "gke_pod_cidrs" {
+  description = "GKE pod CIDRs from the GCP stack output; routed through the DRG"
+  type        = list(string)
+}
+
+variable "gke_service_cidr" {
+  description = "GKE service CIDR from the GCP stack output; routed through the DRG"
+  type        = string
+}
+
+variable "castai_api_url" {
+  description = "CAST AI API URL"
+  type        = string
+  default     = "https://api.cast.ai"
+}
+
+variable "castai_api_token" {
+  description = "CAST AI API token; supply through a protected environment or secret manager"
+  type        = string
+  sensitive   = true
+}
+
+variable "organization_id" {
+  description = "CAST AI organization ID"
+  type        = string
+}
+
+variable "cluster_id" {
+  description = "CAST AI ID of the existing GKE cluster with Omni enabled"
+  type        = string
+}
+
+variable "edge_location_name" {
+  description = "Unique name for the OCI edge location"
+  type        = string
+}
+
+variable "edge_location_addons" {
+  description = "Optional Omni edge addons; defaults to the provider's standard addon selection"
+  type = list(object({
+    name   = string
+    values = optional(string)
+  }))
+  default = null
+}
+
+variable "tags" {
+  description = "Freeform tags for OCI resources"
+  type        = map(string)
+  default = {
+    ManagedBy = "terraform"
+  }
 }
