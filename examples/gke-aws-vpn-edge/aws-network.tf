@@ -64,6 +64,11 @@ resource "aws_eip" "nat" {
   depends_on = [aws_internet_gateway.edge]
 }
 
+# Single NAT gateway (AZ0) on purpose for this PoC: the NAT path only carries
+# image pulls and CAST AI API egress, never Omni/WireGuard traffic (that goes
+# over the VPN). Edge nodes in the second AZ pay cross-AZ NAT traffic, and the
+# gateway is a SPOF for egress — multi-AZ edge deployments should add one NAT
+# gateway (and public subnet) per AZ.
 resource "aws_nat_gateway" "edge" {
   allocation_id = aws_eip.nat.id
   subnet_id     = aws_subnet.public.id

@@ -17,11 +17,21 @@ resource "aws_vpn_gateway" "gcp" {
   }
 }
 
+locals {
+  # Key the GCP HA VPN interface IPs by their interface id (0, 1) instead of
+  # relying on vpn_interfaces list order, which is a provider implementation
+  # detail. Pairing the wrong GCP interface with an AWS customer gateway
+  # would otherwise only fail at runtime as asymmetric tunnels.
+  gcp_vpn_interface_ips = {
+    for i in google_compute_ha_vpn_gateway.aws.vpn_interfaces : i.id => i.ip_address
+  }
+}
+
 resource "aws_customer_gateway" "gcp" {
   count = 2
 
   bgp_asn    = var.gcp_router_asn
-  ip_address = google_compute_ha_vpn_gateway.aws.vpn_interfaces[count.index].ip_address
+  ip_address = local.gcp_vpn_interface_ips[count.index]
   type       = "ipsec.1"
 
   tags = {
@@ -45,6 +55,12 @@ resource "aws_vpn_connection" "gcp" {
 resource "aws_vpn_gateway_route_propagation" "private" {
   vpn_gateway_id = aws_vpn_gateway.gcp.id
   route_table_id = aws_route_table.private.id
+
+  # This resource is itself the explicit propagation request (the provider has
+  # no on/off toggle): without it, GCP-advertised prefixes never reach the
+  # private route table and the failure only surfaces at runtime as an
+  # unreachable Omni control plane. The edge location below depends on it, and
+  # the README Verification section checks the learned routes after apply.
 }
 
 resource "google_compute_external_vpn_gateway" "aws" {
@@ -100,6 +116,11 @@ resource "google_compute_router_peer" "aws" {
   interface                 = google_compute_router_interface.aws[count.index].name
 
   advertise_mode = "CUSTOM"
+  # Intentionally advertising pod and service CIDRs too: this lets edge
+  # workloads reach main-cluster pods/ClusterIPs directly over the VPN
+  # (no WireGuard hop) — see PRIVATE-PATH-PROOF.md section 6.3 and the
+  # README "Security notes" section for the tradeoff and a hardened
+  # variant (advertise only var.gcp_vpc_cidr + set edge_tunneled_cidrs).
   advertised_ip_ranges {
     range       = var.gcp_vpc_cidr
     description = "GKE node subnet"

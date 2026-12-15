@@ -58,6 +58,11 @@ resource "google_compute_firewall" "allow_internal" {
   ]
 }
 
+# Intentionally broad for this PoC: edge pods talk to main-cluster pods
+# directly over the VPN (PRIVATE-PATH-PROOF.md section 6.3), which uses
+# arbitrary pod ports. A hardened variant narrows this to the Omni LB ports
+# only — UDP 51840 (WireGuard) and TCP 8443/8132 (k0s API/konnectivity) —
+# see the README "Security notes" section.
 resource "google_compute_firewall" "allow_aws_ingress" {
   name    = "${var.name_prefix}-allow-aws-ingress"
   network = google_compute_network.vpc.id

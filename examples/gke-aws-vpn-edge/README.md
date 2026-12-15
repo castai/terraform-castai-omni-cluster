@@ -44,6 +44,7 @@ See [PRIVATE-PATH-PROOF.md](PRIVATE-PATH-PROOF.md) for packet captures and routi
 - GCP project with billing, and credentials for the Google provider (`gcloud auth application-default login` or a service account)
 - AWS credentials for `eu-central-1`
 - CAST AI API token
+- `gke-gcloud-auth-plugin` on PATH — the Kubernetes/Helm providers authenticate through it (`gcloud components install gke-gcloud-auth-plugin`)
 - Terraform `>= 1.10`
 
 Required GCP APIs are enabled by this stack (`compute`, `container`, `iam`).
@@ -58,6 +59,8 @@ terraform init
 terraform apply
 ```
 
+`terraform.tfvars` holds your CAST AI API token — **never commit it**. The example ships its own `.gitignore` covering `*.tfvars`, `*.tfstate*`, `.terraform/`, and `*.tfplan`.
+
 Apply creates cloud networking, GKE, VPN tunnels, CAST AI onboarding, Omni, and the AWS edge location in one root module.
 
 ## CAST AI / Omni notes
@@ -67,6 +70,7 @@ Apply creates cloud networking, GKE, VPN tunnels, CAST AI onboarding, Omni, and 
 - Edge location uses `castai/omni-edge-location-aws` with `control_plane_mode = "SHARED"` and BYO `vpc_id` / `subnet_ids`.
 - `vpc_peered = true` → omni-provisioner sets `EndpointAccess=Private`; on GKE, omni-agent annotates the k0s and Liqo gateway Services with `networking.gke.io/load-balancer-type=Internal`, so the control plane and WireGuard stay on private IPs reachable over the VPN.
 - Public docs that say `vpcPeered` is ignored for non-EKS mains are outdated relative to current omni-provisioner / omni-agent behavior.
+- Versions are pinned so the private-endpoint behavior can't silently drift: the edge module is pinned to `2.6.0` and the `castai-agent` (`0.167.3`) / `castai-cluster-controller` (`0.92.26`) charts are pinned in `castai.tf`. Bump deliberately and re-run the Verification checks.
 
 Optional: set `edge_tunneled_cidrs` to force selected destinations through the main cluster instead of direct edge routing.
 
@@ -78,7 +82,16 @@ HA VPN requires a Cloud Router, so routes are exchanged with **BGP** (not classi
 - AWS advertises the edge VPC CIDR (VGW route propagation on the private route table)
 - Two tunnels (one per HA VPN interface / AWS VPN connection)
 
-Firewall (GCP) and a security-group rule (AWS, on the edge module SG) allow all traffic between the GCP CIDRs and the AWS VPC CIDR.
+Firewall (GCP) and a security-group rule (AWS, on the edge module SG) allow all traffic between the GCP CIDRs and the AWS VPC CIDR — intentionally broad for this PoC; see [Security notes](#security-notes).
+
+## Security notes
+
+This example optimizes for proving the private path, not for least privilege:
+
+- **BGP advertises GKE pod and service CIDRs to AWS** (`vpn.tf`), and the GCP firewall + edge SG allow all protocols between the AWS VPC and the GCP ranges. Consequence: any workload in the AWS edge VPC (or any pod scheduled on the edge) can reach every GKE pod IP and ClusterIP directly over the VPN, bypassing the Liqo WireGuard tunnel and main-cluster network policies. This is what makes the "raw pod IP" traffic in [PRIVATE-PATH-PROOF.md](PRIVATE-PATH-PROOF.md) section 6.3 work.
+- **Hardened variant**: advertise only `gcp_vpc_cidr` in `google_compute_router_peer.aws`, set `edge_tunneled_cidrs = [var.gcp_pods_cidr, var.gcp_services_cidr]` so edge→main traffic is forced through the WireGuard tunnel, and narrow the GCP firewall to the Omni LB ports only — UDP `51840` (WireGuard), TCP `8443`/`8132` (k0s API/konnectivity).
+- **NAT**: one NAT gateway in AZ0 only. It carries image pulls and CAST AI API egress only — Omni/WireGuard traffic never uses it — but it is a single point of failure for egress and adds cross-AZ transfer for AZ1 nodes. Add one NAT gateway (and public subnet) per AZ for multi-AZ edge deployments.
+- **Edge module SG**: the example appends an ingress rule to the SG owned by `castai/omni-edge-location-aws` (pinned to `2.6.0`, which manages only self-ingress on that SG and exposes no external-ingress input). Re-check the module source before bumping it.
 
 ## Verification
 
@@ -90,15 +103,35 @@ Firewall (GCP) and a security-group rule (AWS, on the edge module SG) allow all 
      --query 'VpnConnections[].{Id:VpnConnectionId,Telemetry:VgwTelemetry}'
    ```
 
-2. **Private reachability** — from a GKE pod, reach an address in the AWS private subnets (or the reverse once an edge node exists).
+2. **BGP routes propagated** — confirm the GCP prefixes landed in the edge private route table before creating the edge location:
 
-3. **Omni edge** — confirm the edge location is ready in CAST AI, then deploy a workload that schedules onto the `eu-central-1-peered` edge.
+   ```sh
+   aws ec2 describe-route-tables --region eu-central-1 \
+     --filters Name=tag:Name,Values=<name_prefix>-edge-private \
+     --query 'RouteTables[].Routes[].DestinationCidrBlock'
+   # expect 10.10.0.0/16 (nodes), 10.11.0.0/16 (pods), 10.12.0.0/16 (services)
+   ```
 
-4. **kubectl**
+3. **Private reachability** — from a GKE pod, reach an address in the AWS private subnets (or the reverse once an edge node exists).
+
+4. **Omni edge** — confirm the edge location is ready in CAST AI, then deploy a workload that schedules onto the `eu-central-1-peered` edge.
+
+5. **kubectl**
 
    ```sh
    gcloud container clusters get-credentials <gke_cluster_name> \
      --zone europe-west3-a --project <gcp_project_id>
+   ```
+
+6. **Private endpoints stay private** — after the edge location is `Ready`, confirm omni-provisioner/omni-agent kept the Omni endpoints internal. These checks fail loudly if an upgrade ever flips `EndpointAccess` back to public:
+
+   ```sh
+   kubectl -n castai-omni get edgecluster -o name
+   kubectl -n castai-omni get edgecluster <edge_name> -o jsonpath='{.spec.controlPlane.endpointAccess}'   # expect: Private
+   kubectl -n castai-omni get svc | grep -E 'kmc-|gw-'    # EXTERNAL-IP must be a private 10.x address
+   gcloud compute forwarding-rules list --project <gcp_project_id> \
+     --regions europe-west3 --format='table(name,IPAddress,IPProtocol,ports.list(),loadBalancingScheme)' \
+     --filter='loadBalancingScheme=INTERNAL'
    ```
 
 ## Destroy

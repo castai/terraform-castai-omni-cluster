@@ -22,14 +22,22 @@ resource "castai_gke_cluster" "this" {
 
 # castai-agent + cluster-controller execute ScheduleClusterAction creates
 # (including EdgeCluster CRs for SHARED edges). omni-agent alone is not enough.
+# The repo root module (source = "../..") installs ONLY omni-agent, in the
+# castai-omni namespace, so these are the only Terraform-managed
+# castai-agent / cluster-controller releases — no double-install.
+# Both are gated on skip_helm so GitOps users really get zero Helm resources.
 resource "helm_release" "castai_agent" {
+  count = var.skip_helm ? 0 : 1
+
   name             = "castai-agent"
   repository       = "https://castai.github.io/helm-charts"
   chart            = "castai-agent"
+  version          = "0.167.3"
   namespace        = "castai-agent"
   create_namespace = true
   wait             = true
   cleanup_on_fail  = true
+  timeout          = 600
 
   set = [
     {
@@ -66,12 +74,16 @@ resource "helm_release" "castai_agent" {
 }
 
 resource "helm_release" "castai_cluster_controller" {
+  count = var.skip_helm ? 0 : 1
+
   name            = "cluster-controller"
   repository      = "https://castai.github.io/helm-charts"
   chart           = "castai-cluster-controller"
+  version         = "0.92.26"
   namespace       = "castai-agent"
   wait            = true
   cleanup_on_fail = true
+  timeout         = 600
 
   set = [
     {
@@ -158,8 +170,11 @@ resource "kubernetes_labels" "castai_omni_ns_offloading_label" {
 # annotates the GKE k0s and Liqo WireGuard LBs as Internal. Those internal LB IPs
 # must be reachable from the edge VPC over the VPN.
 module "castai_aws_edge_location" {
-  source  = "castai/omni-edge-location-aws/castai"
-  version = "~> 2.6"
+  source = "castai/omni-edge-location-aws/castai"
+  # Pinned exactly: the private-endpoint behavior below (and the SG-ingress
+  # assumption in aws_security_group_rule.edge_from_gcp) is verified against
+  # this version only. Bump deliberately and re-verify.
+  version = "2.6.0"
 
   cluster_id      = module.castai_omni_cluster.cluster_id
   organization_id = module.castai_omni_cluster.organization_id
@@ -191,6 +206,9 @@ module "castai_aws_edge_location" {
 
 # Allow private traffic from the GKE VPC (and pod/service ranges) into the
 # edge security group created by the CAST AI AWS edge-location module.
+# Safe to append here: the pinned edge module (2.6.0) manages only self-ingress
+# on this SG and exposes no input for external ingress rules, so it will never
+# reconcile/delete this rule. Re-verify against the module before bumping it.
 resource "aws_security_group_rule" "edge_from_gcp" {
   type              = "ingress"
   security_group_id = module.castai_aws_edge_location.aws_resources.security_group_id
