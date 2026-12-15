@@ -1,0 +1,11 @@
+# Local Terraform files — never commit state or API tokens
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+tf.vars
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
