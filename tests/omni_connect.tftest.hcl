@@ -155,13 +155,56 @@ run "enabled_custom_namespace" {
   }
 
   assert {
-    condition     = kubernetes_namespace_v1.omni.metadata[0].name == "platform-omni"
+    condition     = kubernetes_namespace_v1.omni[0].metadata[0].name == "platform-omni"
     error_message = "The configured namespace must be used for the Omni-Connect resources"
   }
 
   assert {
     condition     = output.omni_connect_release.namespace == "platform-omni"
     error_message = "The configured namespace must be returned with the Omni-Connect release"
+  }
+}
+
+run "reuse_existing_namespace" {
+  command = plan
+
+  variables {
+    create_namespace = false
+    namespace        = "platform-omni"
+  }
+
+  assert {
+    condition     = length(kubernetes_namespace_v1.omni) == 0 && length(data.kubernetes_namespace_v1.omni) == 1
+    error_message = "An existing namespace must be read without creating a managed namespace"
+  }
+
+  assert {
+    condition     = data.kubernetes_namespace_v1.omni[0].metadata[0].name == "platform-omni"
+    error_message = "The data source must read the configured existing namespace"
+  }
+
+  assert {
+    condition     = kubernetes_secret_v1.api_token.metadata[0].namespace == "platform-omni"
+    error_message = "The Omni Secret must be created in the existing namespace"
+  }
+
+  assert {
+    condition     = helm_release.omni_agent[0].namespace == "platform-omni"
+    error_message = "The Omni Agent must be installed in the existing namespace"
+  }
+
+  assert {
+    condition     = kubernetes_labels.castai_agent_ns_offloading_label[0].metadata[0].name == "platform-omni"
+    error_message = "The Omni scheduling label must target the configured namespace"
+  }
+}
+
+run "create_namespace_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(kubernetes_namespace_v1.omni) == 1 && length(data.kubernetes_namespace_v1.omni) == 0
+    error_message = "The default must preserve namespace creation for backward compatibility"
   }
 }
 
