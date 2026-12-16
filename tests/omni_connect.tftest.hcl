@@ -76,6 +76,19 @@ run "disabled_custom_namespace" {
   expect_failures = [terraform_data.pod_cidr_validation]
 }
 
+run "disabled_explicit_standard_namespace" {
+  command = plan
+
+  variables {
+    namespace = "castai-omni"
+  }
+
+  assert {
+    condition     = kubernetes_namespace_v1.omni.metadata[0].name == "castai-omni"
+    error_message = "The standard flow must accept an explicit castai-omni namespace"
+  }
+}
+
 run "disabled_gitops" {
   command = plan
 

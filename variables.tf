@@ -131,12 +131,12 @@ variable "cluster_zone" {
 }
 
 variable "namespace" {
-  description = "Kubernetes namespace used for Omni-Connect components. It must not be customized when install_omni_connect is false; the standard flow always uses castai-omni."
+  description = "Kubernetes namespace used for Omni-Connect components. Defaults to castai-agent when Omni-Connect is enabled. When Omni-Connect is disabled, omit it or set it explicitly to castai-omni."
   type        = string
-  default     = "castai-agent"
+  default     = null
 
   validation {
-    condition     = trimspace(var.namespace) != ""
+    condition     = var.namespace == null || trimspace(var.namespace) != ""
     error_message = "The namespace must not be empty."
   }
 }

@@ -18,8 +18,8 @@ resource "terraform_data" "pod_cidr_validation" {
     }
 
     precondition {
-      condition     = var.install_omni_connect || var.namespace == "castai-agent"
-      error_message = "The namespace variable is supported only when install_omni_connect is true. The standard flow always uses castai-omni; remove the custom namespace value."
+      condition     = var.install_omni_connect || var.namespace == null || var.namespace == local.omni_standard_namespace
+      error_message = "When install_omni_connect is false, namespace must be omitted or set to castai-omni."
     }
   }
 }
@@ -78,7 +78,11 @@ module "liqo_helm_values_aks" {
 locals {
   # omni-provisioner and omni-agent require castai-omni in the standard flow.
   omni_standard_namespace = "castai-omni"
-  omni_namespace          = var.install_omni_connect ? var.namespace : local.omni_standard_namespace
+  omni_namespace = (
+    var.install_omni_connect
+    ? coalesce(var.namespace, "castai-agent")
+    : local.omni_standard_namespace
+  )
   omni_agent_release      = "castai-omni-agent"
   omni_agent_chart        = "omni-agent"
   castai_helm_repository  = "https://castai.github.io/helm-charts"
