@@ -73,25 +73,7 @@ run "disabled_custom_namespace" {
     namespace = "platform-omni"
   }
 
-  assert {
-    condition     = kubernetes_namespace_v1.omni.metadata[0].name == "castai-omni"
-    error_message = "The standard flow must ignore a custom namespace"
-  }
-
-  assert {
-    condition     = helm_release.omni_agent[0].namespace == "castai-omni"
-    error_message = "The standard omni-agent release must use castai-omni"
-  }
-
-  assert {
-    condition     = kubernetes_secret_v1.api_token.metadata[0].namespace == "castai-omni"
-    error_message = "The standard API token secret must use castai-omni"
-  }
-
-  assert {
-    condition     = kubernetes_labels.castai_agent_ns_offloading_label[0].metadata[0].name == "castai-omni"
-    error_message = "The standard scheduling label must target castai-omni"
-  }
+  expect_failures = [terraform_data.pod_cidr_validation]
 }
 
 run "disabled_gitops" {
@@ -99,6 +81,11 @@ run "disabled_gitops" {
 
   variables {
     skip_helm = true
+  }
+
+  assert {
+    condition     = kubernetes_config_map_v1.helm_values[0].metadata[0].namespace == "castai-omni"
+    error_message = "The standard GitOps ConfigMap must use castai-omni"
   }
 
   assert {
@@ -195,6 +182,26 @@ run "enabled_custom_namespace" {
   assert {
     condition     = output.omni_connect_release.namespace == "platform-omni"
     error_message = "The configured namespace must be returned with the Omni-Connect release"
+  }
+
+  assert {
+    condition     = kubernetes_secret_v1.api_token.metadata[0].namespace == "platform-omni"
+    error_message = "The Omni-Connect API token secret must use the configured namespace"
+  }
+}
+
+run "enabled_custom_namespace_gitops" {
+  command = plan
+
+  variables {
+    install_omni_connect = true
+    skip_helm            = true
+    namespace            = "platform-omni"
+  }
+
+  assert {
+    condition     = kubernetes_config_map_v1.helm_values[0].metadata[0].namespace == "platform-omni"
+    error_message = "The Omni-Connect GitOps ConfigMap must use the configured namespace"
   }
 }
 

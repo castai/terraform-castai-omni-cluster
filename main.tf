@@ -16,6 +16,11 @@ resource "terraform_data" "pod_cidr_validation" {
       condition     = var.pod_cidrs == null || length(var.pod_cidrs) > 0
       error_message = "'pod_cidrs' list cannot be empty if provided."
     }
+
+    precondition {
+      condition     = var.install_omni_connect || var.namespace == "castai-agent"
+      error_message = "The namespace variable is supported only when install_omni_connect is true. The standard flow always uses castai-omni; remove the custom namespace value."
+    }
   }
 }
 
@@ -72,7 +77,8 @@ module "liqo_helm_values_aks" {
 
 locals {
   # omni-provisioner and omni-agent require castai-omni in the standard flow.
-  omni_namespace          = var.install_omni_connect ? var.namespace : "castai-omni"
+  omni_standard_namespace = "castai-omni"
+  omni_namespace          = var.install_omni_connect ? var.namespace : local.omni_standard_namespace
   omni_agent_release      = "castai-omni-agent"
   omni_agent_chart        = "omni-agent"
   castai_helm_repository  = "https://castai.github.io/helm-charts"
@@ -235,6 +241,7 @@ resource "kubernetes_config_map_v1" "helm_values" {
   depends_on = [kubernetes_namespace_v1.omni]
 }
 
+# The resource name is retained for backward compatibility with existing Terraform state.
 resource "kubernetes_labels" "castai_agent_ns_offloading_label" {
   count       = var.install_omni_connect ? 0 : 1
   api_version = "v1"

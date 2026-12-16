@@ -44,6 +44,22 @@ This module creates the necessary Kubernetes resources for CAST AI Omni:
 
 **Note**: When `skip_helm = true`, the module creates only the namespace, secret, ConfigMap, and CAST AI Omni cluster resource, allowing you to manage the Helm chart installation via GitOps tools like ArgoCD or Flux.
 
+### Upgrading standard installations from `castai-agent`
+
+**Breaking change:** versions that used `var.namespace` for the standard flow could install Omni Agent in `castai-agent`. The standard flow now restores the required `castai-omni` namespace. If an existing standard installation uses `castai-agent`, do not apply a plan that destroys its namespace: deleting a Kubernetes namespace also deletes every resource inside it.
+
+Before upgrading, back up the Terraform state and confirm that the module manages `castai-agent` only for the standard flow. Then remove the old namespace from Terraform state **without deleting it from Kubernetes**, import the new namespace, and review the resulting plan:
+
+```sh
+terraform state rm 'module.castai_omni_cluster.kubernetes_namespace_v1.omni'
+terraform import 'module.castai_omni_cluster.kubernetes_namespace_v1.omni' castai-omni
+terraform plan
+```
+
+Adjust the module address to match your configuration. If `castai-omni` does not exist yet, create it with `kubectl create namespace castai-omni` before importing it. The plan may recreate the Omni Agent Secret, Helm release, GitOps ConfigMap, and scheduling label in `castai-omni`; verify those changes before applying. Remove the old `castai-agent` namespace manually only after confirming that the new installation is healthy and that no unrelated workloads remain in the old namespace.
+
+A custom `namespace` is rejected when `install_omni_connect = false`; remove that override during the upgrade. Native/Omni-Connect installations are not affected by this migration.
+
 ## Optional self-hosted Omni-Connect installation
 
 Set `install_omni_connect = true` to install the self-hosted Omni-Connect control plane and its CRDs **instead of omni-agent**. Omni-Agent and Omni-Connect are mutually exclusive. In this mode the module registers the cluster with `provisioning_mode = "NATIVE"`, does not send `omni_agent_version`, and emits no omni-agent Helm or GitOps entries. The `namespace` variable is used only in this mode and defaults to `castai-agent`. This option defaults to `false`, preserving existing module configurations and `VIRTUALNODE` registration. Chart and agent images are explicitly required when enabling the feature. EKS uses virtual nodes by default; GKE and AKS do not inherit EKS-only settings.
@@ -592,7 +608,7 @@ MIT
 | <a name="input_k8s_provider"></a> [k8s\_provider](#input\_k8s\_provider) | Kubernetes cloud provider (gke, eks, aks) | `string` | n/a | yes |
 | <a name="input_kvisor_grpc_url"></a> [kvisor\_grpc\_url](#input\_kvisor\_grpc\_url) | Kvisor gRPC URL | `string` | `"kvisor.prod-master.cast.ai:443"` | no |
 | <a name="input_loadbalancer_provider"></a> [loadbalancer\_provider](#input\_loadbalancer\_provider) | LoadBalancer provider for edge cluster (accepted values are `nlb` and `external` for EKS, `gke` for GKE and `aks` for AKS). If empty, it will be defaulted to `external` for EKS, `gke` for GKE and `aks` for AKS | `string` | `null` | no |
-| <a name="input_namespace"></a> [namespace](#input\_namespace) | Kubernetes namespace used for Omni-Connect components. Ignored when install\_omni\_connect is false; the standard flow always uses castai-omni. | `string` | `"castai-agent"` | no |
+| <a name="input_namespace"></a> [namespace](#input\_namespace) | Kubernetes namespace used for Omni-Connect components. It must not be customized when install\_omni\_connect is false; the standard flow always uses castai-omni. | `string` | `"castai-agent"` | no |
 | <a name="input_omni_agent_chart_version"></a> [omni\_agent\_chart\_version](#input\_omni\_agent\_chart\_version) | OMNI agent helm chart version | `string` | `"1.19.20"` | no |
 | <a name="input_omni_agent_helm_values"></a> [omni\_agent\_helm\_values](#input\_omni\_agent\_helm\_values) | Override values for the omni-agent Helm release. When provided, these values are merged with the default computed values, with these taking precedence. Accepts any valid Helm values map. | `any` | `null` | no |
 | <a name="input_omni_connect"></a> [omni\_connect](#input\_omni\_connect) | Omni-Connect chart and networking configuration, required when install\_omni\_connect is true | <pre>object({<br/>    chart = object({<br/>      repository          = string<br/>      name                = optional(string, "omni-connect")<br/>      version             = string<br/>      cluster_agent_image = object({ repository = string, tag = string })<br/>      node_agent_image    = object({ repository = string, tag = string })<br/>    })<br/>    public_url       = optional(string)<br/>    cidr             = optional(string, "100.127.0.0/16")<br/>    cloud_cidrs      = optional(list(string), [])<br/>    storage_provider = optional(string)<br/>    virtual_nodes    = optional(bool)<br/>    kubelet_aws = optional(object({<br/>      node_role_arn   = optional(string)<br/>      cluster_name    = optional(string)<br/>      username_prefix = optional(string)<br/>      serving_signer  = optional(string)<br/>      rbac_group      = optional(string)<br/>      node_identity   = optional(bool, false)<br/>    }))<br/>    service = optional(object({<br/>      type        = optional(string)<br/>      annotations = optional(map(string))<br/>    }))<br/>    helm_values = optional(any)<br/>  })</pre> | `null` | no |
