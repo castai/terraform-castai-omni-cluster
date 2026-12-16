@@ -59,6 +59,39 @@ run "disabled_by_default" {
     condition     = castai_omni_cluster.this.status.omni_agent_version == var.omni_agent_chart_version
     error_message = "The default configuration must preserve omni_agent_version"
   }
+
+  assert {
+    condition     = kubernetes_namespace_v1.omni.metadata[0].name == "castai-omni"
+    error_message = "The standard flow must always use the castai-omni namespace"
+  }
+}
+
+run "disabled_custom_namespace" {
+  command = plan
+
+  variables {
+    namespace = "platform-omni"
+  }
+
+  assert {
+    condition     = kubernetes_namespace_v1.omni.metadata[0].name == "castai-omni"
+    error_message = "The standard flow must ignore a custom namespace"
+  }
+
+  assert {
+    condition     = helm_release.omni_agent[0].namespace == "castai-omni"
+    error_message = "The standard omni-agent release must use castai-omni"
+  }
+
+  assert {
+    condition     = kubernetes_secret_v1.api_token.metadata[0].namespace == "castai-omni"
+    error_message = "The standard API token secret must use castai-omni"
+  }
+
+  assert {
+    condition     = kubernetes_labels.castai_agent_ns_offloading_label[0].metadata[0].name == "castai-omni"
+    error_message = "The standard scheduling label must target castai-omni"
+  }
 }
 
 run "disabled_gitops" {

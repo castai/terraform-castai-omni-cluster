@@ -71,7 +71,8 @@ module "liqo_helm_values_aks" {
 }
 
 locals {
-  omni_namespace          = var.namespace
+  # omni-provisioner and omni-agent require castai-omni in the standard flow.
+  omni_namespace          = var.install_omni_connect ? var.namespace : "castai-omni"
   omni_agent_release      = "castai-omni-agent"
   omni_agent_chart        = "omni-agent"
   castai_helm_repository  = "https://castai.github.io/helm-charts"
@@ -240,7 +241,7 @@ resource "kubernetes_labels" "castai_agent_ns_offloading_label" {
   kind        = "Namespace"
 
   metadata {
-    name = "castai-agent"
+    name = local.omni_namespace
   }
 
   labels = {
