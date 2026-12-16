@@ -131,7 +131,7 @@ variable "cluster_zone" {
 }
 
 variable "namespace" {
-  description = "Kubernetes namespace used for CAST AI components"
+  description = "Kubernetes namespace used for Omni-Connect components. Ignored when install_omni_connect is false; the standard flow always uses castai-omni."
   type        = string
   default     = "castai-agent"
 
