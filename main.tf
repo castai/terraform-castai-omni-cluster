@@ -16,11 +16,6 @@ resource "terraform_data" "pod_cidr_validation" {
       condition     = var.pod_cidrs == null || length(var.pod_cidrs) > 0
       error_message = "'pod_cidrs' list cannot be empty if provided."
     }
-
-    precondition {
-      condition     = var.install_omni_connect || var.namespace == null || var.namespace == local.omni_standard_namespace
-      error_message = "When install_omni_connect is false, namespace must be omitted or set to castai-omni."
-    }
   }
 }
 
@@ -76,12 +71,12 @@ module "liqo_helm_values_aks" {
 }
 
 locals {
-  # omni-provisioner and omni-agent require castai-omni in the standard flow.
-  omni_standard_namespace = "castai-omni"
+  # omni-agent require "castai-omni" namespace, omni-connect can be installed in any namespace (defaulting to "castai-agent" if unset)
+  omni_agent_namespace = "castai-omni"
   omni_namespace = (
     var.install_omni_connect
     ? coalesce(var.namespace, "castai-agent")
-    : local.omni_standard_namespace
+    : local.omni_agent_namespace
   )
   omni_agent_release      = "castai-omni-agent"
   omni_agent_chart        = "omni-agent"
@@ -148,6 +143,13 @@ resource "terraform_data" "omni_connect_configuration" {
 resource "kubernetes_namespace_v1" "omni" {
   metadata {
     name = local.omni_namespace
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.install_omni_connect || var.namespace == null || var.namespace == local.omni_agent_namespace
+      error_message = "When install_omni_connect is false, namespace must be omitted or set to castai-omni."
+    }
   }
 }
 
@@ -245,14 +247,13 @@ resource "kubernetes_config_map_v1" "helm_values" {
   depends_on = [kubernetes_namespace_v1.omni]
 }
 
-# The resource name is retained for backward compatibility with existing Terraform state.
 resource "kubernetes_labels" "castai_agent_ns_offloading_label" {
   count       = var.install_omni_connect ? 0 : 1
   api_version = "v1"
   kind        = "Namespace"
 
   metadata {
-    name = local.omni_namespace
+    name = "castai-agent"
   }
 
   labels = {

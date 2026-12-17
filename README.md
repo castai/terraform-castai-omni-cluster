@@ -44,22 +44,6 @@ This module creates the necessary Kubernetes resources for CAST AI Omni:
 
 **Note**: When `skip_helm = true`, the module creates only the namespace, secret, ConfigMap, and CAST AI Omni cluster resource, allowing you to manage the Helm chart installation via GitOps tools like ArgoCD or Flux.
 
-### Upgrading standard installations from `castai-agent`
-
-**Breaking change:** versions that used `var.namespace` for the standard flow could install Omni Agent in `castai-agent`. The standard flow now restores the required `castai-omni` namespace. If an existing standard installation uses `castai-agent`, do not apply a plan that destroys its namespace: deleting a Kubernetes namespace also deletes every resource inside it.
-
-Before upgrading, back up the Terraform state and confirm that the module manages `castai-agent` only for the standard flow. Then remove the old namespace from Terraform state **without deleting it from Kubernetes**, import the new namespace, and review the resulting plan:
-
-```sh
-terraform state rm 'module.castai_omni_cluster.kubernetes_namespace_v1.omni'
-terraform import 'module.castai_omni_cluster.kubernetes_namespace_v1.omni' castai-omni
-terraform plan
-```
-
-Adjust the module address to match your configuration. If `castai-omni` does not exist yet, create it with `kubectl create namespace castai-omni` before importing it. The plan may recreate the Omni Agent Secret, Helm release, GitOps ConfigMap, and scheduling label in `castai-omni`; verify those changes before applying. Remove the old `castai-agent` namespace manually only after confirming that the new installation is healthy and that no unrelated workloads remain in the old namespace.
-
-When `install_omni_connect = false`, omit `namespace` or set it explicitly to `castai-omni`; any other value is rejected. Native/Omni-Connect installations are not affected by this migration.
-
 ## Optional self-hosted Omni-Connect installation
 
 Set `install_omni_connect = true` to install the self-hosted Omni-Connect control plane and its CRDs **instead of omni-agent**. Omni-Agent and Omni-Connect are mutually exclusive. In this mode the module registers the cluster with `provisioning_mode = "NATIVE"`, does not send `omni_agent_version`, and emits no omni-agent Helm or GitOps entries. The `namespace` variable defaults to `castai-agent` in this mode. This option defaults to `false`, preserving existing module configurations and `VIRTUALNODE` registration. Chart and agent images are explicitly required when enabling the feature. EKS uses virtual nodes by default; GKE and AKS do not inherit EKS-only settings.
@@ -250,7 +234,7 @@ module "castai_omni_cluster" {
 }
 ```
 
-When `skip_helm = true`, the module creates a ConfigMap named `castai-omni-helm-values` in the `castai-omni` namespace for the standard flow, or in the configured `namespace` when Omni-Connect is enabled, containing:
+When `skip_helm = true`, the module creates a ConfigMap named `castai-omni-helm-values` in the configured `namespace`:
 - `liqo.version`: The Liqo image tag to use
 - `omni-agent.repository`: CAST AI Helm repository URL
 - `omni-agent.chart`: CAST AI Omni Agent chart name

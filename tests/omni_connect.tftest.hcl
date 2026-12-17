@@ -73,7 +73,7 @@ run "disabled_custom_namespace" {
     namespace = "platform-omni"
   }
 
-  expect_failures = [terraform_data.pod_cidr_validation]
+  expect_failures = [kubernetes_namespace_v1.omni]
 }
 
 run "disabled_explicit_standard_namespace" {
