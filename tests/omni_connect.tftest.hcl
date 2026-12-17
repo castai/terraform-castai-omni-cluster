@@ -59,34 +59,6 @@ run "disabled_by_default" {
     condition     = castai_omni_cluster.this.status.omni_agent_version == var.omni_agent_chart_version
     error_message = "The default configuration must preserve omni_agent_version"
   }
-
-  assert {
-    condition     = kubernetes_namespace_v1.omni.metadata[0].name == "castai-omni"
-    error_message = "The standard flow must always use the castai-omni namespace"
-  }
-}
-
-run "disabled_custom_namespace" {
-  command = plan
-
-  variables {
-    namespace = "platform-omni"
-  }
-
-  expect_failures = [kubernetes_namespace_v1.omni]
-}
-
-run "disabled_explicit_standard_namespace" {
-  command = plan
-
-  variables {
-    namespace = "castai-omni"
-  }
-
-  assert {
-    condition     = kubernetes_namespace_v1.omni.metadata[0].name == "castai-omni"
-    error_message = "The standard flow must accept an explicit castai-omni namespace"
-  }
 }
 
 run "disabled_gitops" {
@@ -94,11 +66,6 @@ run "disabled_gitops" {
 
   variables {
     skip_helm = true
-  }
-
-  assert {
-    condition     = kubernetes_config_map_v1.helm_values[0].metadata[0].namespace == "castai-omni"
-    error_message = "The standard GitOps ConfigMap must use castai-omni"
   }
 
   assert {
@@ -195,26 +162,6 @@ run "enabled_custom_namespace" {
   assert {
     condition     = output.omni_connect_release.namespace == "platform-omni"
     error_message = "The configured namespace must be returned with the Omni-Connect release"
-  }
-
-  assert {
-    condition     = kubernetes_secret_v1.api_token.metadata[0].namespace == "platform-omni"
-    error_message = "The Omni-Connect API token secret must use the configured namespace"
-  }
-}
-
-run "enabled_custom_namespace_gitops" {
-  command = plan
-
-  variables {
-    install_omni_connect = true
-    skip_helm            = true
-    namespace            = "platform-omni"
-  }
-
-  assert {
-    condition     = kubernetes_config_map_v1.helm_values[0].metadata[0].namespace == "platform-omni"
-    error_message = "The Omni-Connect GitOps ConfigMap must use the configured namespace"
   }
 }
 

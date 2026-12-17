@@ -122,7 +122,7 @@ module "castai_omni_edge_location_aws" {
   edge_configurations = {
     gpu = {
       name               = "gpu"
-      image_id           = "ami-0gpu1234567890" # GPU-enabled AMI
+      image_id           = "ami-0gpu1234567890"  # GPU-enabled AMI
       boot_disk_size_gib = 200
       tags = {
         Workload    = "gpu"
