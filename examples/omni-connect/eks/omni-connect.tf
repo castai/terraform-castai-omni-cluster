@@ -126,7 +126,7 @@ module "edge_join" {
   kubeconfig_path  = abspath(local_file.kubeconfig.filename)
   ssh_key_path     = abspath(local_file.edge_ssh_key.filename)
   known_hosts_path = "${path.module}/.edge_known_hosts"
-  namespace = local.ns
+  namespace        = local.ns
 
   dependencies = [
     helm_release.omni.id,

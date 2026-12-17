@@ -71,7 +71,13 @@ module "liqo_helm_values_aks" {
 }
 
 locals {
-  omni_namespace          = var.namespace
+  # omni-agent require "castai-omni" namespace, omni-connect can be installed in any namespace (defaulting to "castai-agent" if unset)
+  omni_agent_namespace = "castai-omni"
+  omni_namespace = (
+    var.install_omni_connect
+    ? coalesce(var.namespace, "castai-agent")
+    : local.omni_agent_namespace
+  )
   omni_agent_release      = "castai-omni-agent"
   omni_agent_chart        = "omni-agent"
   castai_helm_repository  = "https://castai.github.io/helm-charts"
@@ -137,6 +143,13 @@ resource "terraform_data" "omni_connect_configuration" {
 resource "kubernetes_namespace_v1" "omni" {
   metadata {
     name = local.omni_namespace
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.install_omni_connect || var.namespace == null || var.namespace == local.omni_agent_namespace
+      error_message = "When install_omni_connect is false, namespace must be omitted or set to castai-omni."
+    }
   }
 }
 
