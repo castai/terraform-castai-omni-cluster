@@ -133,7 +133,7 @@ variable "cluster_zone" {
 variable "namespace" {
   description = "Kubernetes namespace used for CAST AI components"
   type        = string
-  default     = "castai-agent"
+  default     = "castai-omni"
 
   validation {
     condition     = trimspace(var.namespace) != ""
