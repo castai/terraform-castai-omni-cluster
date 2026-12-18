@@ -1,0 +1,33 @@
+# Copy to terraform.tfvars and replace every placeholder.
+# Never commit terraform.tfvars or real credentials.
+
+gcp_project          = "<your-gcp-project-id>"
+gcp_region           = "<interconnect-region>"
+gcp_vpc_name         = "<gke-vpc-name>"
+gcp_subnet_name      = "<gke-subnet-name>"
+gke_cluster_name     = "<existing-gke-cluster-name>"
+gke_cluster_location = "<gke-region-or-zone>"
+
+# The cluster must already be registered in CAST AI. This stack enables Omni
+# with the standard Omni Agent; it does not perform initial CAST AI onboarding.
+organization_id = "<castai-organization-id>"
+cluster_id      = "<castai-gke-cluster-id>"
+
+# Prefer supplying the token through TF_VAR_castai_api_token.
+# castai_api_token = "<castai-api-token>"
+
+# Agree this non-overlapping CIDR with the OCI organization before applying.
+oci_vcn_cidr = "<oci-vcn-cidr>"
+
+# Required: use tags actually assigned to the GKE nodes/backends.
+gcp_firewall_target_tags = ["<gke-node-network-tag>"]
+
+# Optional overrides (the ASN must remain 16550 for Partner Interconnect):
+# gcp_router_asn               = 16550
+# gcp_edge_availability_domain = "AVAILABILITY_DOMAIN_1"
+# gcp_router_name              = "castai-omni-gcp-oci-router"
+# gcp_attachment_name          = "castai-omni-gcp-oci-attachment"
+# gcp_firewall_name            = "castai-omni-allow-oci"
+
+# After applying, provide these outputs to the OCI organization:
+# gcp_pairing_key, gcp_subnet_cidr, gke_pod_cidrs, gke_service_cidr.
