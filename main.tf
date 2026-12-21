@@ -134,6 +134,11 @@ resource "terraform_data" "omni_connect_configuration" {
   }
 }
 
+moved {
+  from = kubernetes_namespace_v1.omni
+  to   = kubernetes_namespace_v1.omni[0]
+}
+
 resource "kubernetes_namespace_v1" "omni" {
   count = var.create_namespace ? 1 : 0
 

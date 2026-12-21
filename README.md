@@ -36,7 +36,7 @@ This Terraform module enables CAST AI Omni functionality for a Kubernetes cluste
 
 This module creates the necessary Kubernetes resources for CAST AI Omni:
 
-1. **Kubernetes Namespace** (`castai-agent` by default, configurable with `namespace`) - Namespace for CAST AI components. Set `create_namespace = false` to reuse an existing namespace without managing its lifecycle.
+1. **Kubernetes Namespace** (`castai-omni` by default, configurable with `namespace`) - Namespace for CAST AI components. Set `create_namespace = false` to reuse an existing namespace without managing its lifecycle.
 2. **Kubernetes Secret** - Contains the CAST AI API token for agent authentication
 3. **CAST AI Omni Cluster Resource** - Enables Omni functionality in CAST AI
 4. **CAST AI Omni Agent Helm Chart** (optional, skippable with `skip_helm = true`) - Manages cluster connectivity and operations
@@ -53,7 +53,15 @@ namespace        = "castai-agent"
 create_namespace = false
 ```
 
-The namespace must already exist. The module reads it with a data source and still creates the Omni Secret, Helm release, and other resources in that namespace. The default `create_namespace = true` preserves the existing behavior.
+The namespace must already exist. The module reads it with a data source and still creates the Omni Secret, Helm release, and other resources in that namespace. The default `create_namespace = true` preserves the existing behavior. Existing module states automatically migrate the managed namespace to its indexed Terraform address, avoiding namespace recreation.
+
+The same options can be used to install Omni-Connect alongside the other CAST AI components in the existing `castai-agent` namespace:
+
+```hcl
+install_omni_connect = true
+namespace            = "castai-agent"
+create_namespace     = false
+```
 
 ## Optional self-hosted Omni-Connect installation
 

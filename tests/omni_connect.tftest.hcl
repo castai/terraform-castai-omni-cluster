@@ -208,6 +208,31 @@ run "create_namespace_by_default" {
   }
 }
 
+run "reuse_castai_agent_namespace_for_omni_connect" {
+  command = plan
+
+  variables {
+    install_omni_connect = true
+    create_namespace     = false
+    namespace            = "castai-agent"
+  }
+
+  assert {
+    condition     = length(kubernetes_namespace_v1.omni) == 0 && length(data.kubernetes_namespace_v1.omni) == 1
+    error_message = "Omni-Connect must be able to reuse the existing CAST AI agent namespace"
+  }
+
+  assert {
+    condition     = output.omni_connect_release.namespace == "castai-agent"
+    error_message = "Omni-Connect must be installed alongside the other CAST AI components"
+  }
+
+  assert {
+    condition     = kubernetes_secret_v1.api_token.metadata[0].namespace == "castai-agent"
+    error_message = "The Omni-Connect Secret must use the existing CAST AI agent namespace"
+  }
+}
+
 run "enabled_gke" {
   command = plan
 
