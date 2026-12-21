@@ -141,8 +141,8 @@ run "enabled_eks" {
   }
 
   assert {
-    condition     = output.omni_connect_release.namespace == "castai-agent"
-    error_message = "Omni-Connect must use the standard CAST AI component namespace by default"
+    condition     = output.omni_connect_release.namespace == "castai-omni"
+    error_message = "Omni-Connect must use the configured default namespace"
   }
 }
 
