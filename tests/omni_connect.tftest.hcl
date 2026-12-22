@@ -565,6 +565,104 @@ run "enabled_missing_aws_role" {
   expect_failures = [terraform_data.omni_connect_configuration]
 }
 
+run "enabled_null_aws_role" {
+  command = plan
+
+  variables {
+    install_omni_connect  = true
+    kubelet_node_role_arn = null
+  }
+
+  expect_failures = [terraform_data.omni_connect_configuration]
+}
+
+run "enabled_empty_storage_provider" {
+  command = plan
+
+  variables {
+    install_omni_connect = true
+    omni_connect = {
+      chart = {
+        repository = "oci://registry.example.com/charts"
+        version    = "0.1.0-test"
+        cluster_agent_image = {
+          repository = "registry.example.com/castai/omni-cluster-agent"
+          tag        = "0.1.0-test"
+        }
+        node_agent_image = {
+          repository = "registry.example.com/castai/omni-node-agent"
+          tag        = "0.1.0-test"
+        }
+      }
+      storage_provider = ""
+    }
+  }
+
+  assert {
+    condition     = !contains(keys(module.omni_connect_eks[0].helm_values.controlPlane), "postgres")
+    error_message = "An explicitly empty EKS storage provider must suppress the PostgreSQL storage class"
+  }
+}
+
+run "enabled_gke_empty_storage_provider" {
+  command = plan
+
+  variables {
+    k8s_provider         = "gke"
+    install_omni_connect = true
+    omni_connect = {
+      chart = {
+        repository = "oci://registry.example.com/charts"
+        version    = "0.1.0-test"
+        cluster_agent_image = {
+          repository = "registry.example.com/castai/omni-cluster-agent"
+          tag        = "0.1.0-test"
+        }
+        node_agent_image = {
+          repository = "registry.example.com/castai/omni-node-agent"
+          tag        = "0.1.0-test"
+        }
+      }
+      storage_provider = ""
+    }
+  }
+
+  assert {
+    condition     = !contains(keys(module.omni_connect_gke[0].helm_values.controlPlane), "postgres")
+    error_message = "An explicitly empty GKE storage provider must suppress the PostgreSQL storage class"
+  }
+}
+
+run "enabled_aks_empty_storage_provider" {
+  command = plan
+
+  variables {
+    k8s_provider         = "aks"
+    install_omni_connect = true
+    storage_provider     = "gp3"
+    omni_connect = {
+      chart = {
+        repository = "oci://registry.example.com/charts"
+        version    = "0.1.0-test"
+        cluster_agent_image = {
+          repository = "registry.example.com/castai/omni-cluster-agent"
+          tag        = "0.1.0-test"
+        }
+        node_agent_image = {
+          repository = "registry.example.com/castai/omni-node-agent"
+          tag        = "0.1.0-test"
+        }
+      }
+      storage_provider = ""
+    }
+  }
+
+  assert {
+    condition     = !contains(keys(yamldecode(helm_release.omni_connect[0].values[0]).controlPlane), "postgres")
+    error_message = "An explicitly empty AKS storage provider must suppress the inherited PostgreSQL storage class"
+  }
+}
+
 run "enabled_overrides_direct" {
   command = plan
 

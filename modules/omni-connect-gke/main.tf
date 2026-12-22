@@ -1,9 +1,9 @@
 locals {
   helm_values = {
-    controlPlane = try(trimspace(coalesce(var.omni_connect.storage_provider, var.storage_provider)), "") == "" ? {} : {
+    controlPlane = try(trimspace(var.omni_connect.storage_provider != null ? var.omni_connect.storage_provider : var.storage_provider), "") == "" ? {} : {
       postgres = {
         persistence = {
-          storageClass = coalesce(var.omni_connect.storage_provider, var.storage_provider)
+          storageClass = var.omni_connect.storage_provider != null ? var.omni_connect.storage_provider : var.storage_provider
         }
       }
     }

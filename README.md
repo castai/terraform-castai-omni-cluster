@@ -558,7 +558,7 @@ MIT
 | Name | Version |
 |------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.10 |
-| <a name="requirement_castai"></a> [castai](#requirement\_castai) | >= 9.24.0, < 10.0.0 |
+| <a name="requirement_castai"></a> [castai](#requirement\_castai) | >= 8.39.1 |
 | <a name="requirement_external"></a> [external](#requirement\_external) | >= 2.3.5 |
 | <a name="requirement_helm"></a> [helm](#requirement\_helm) | >= 2.17, < 4.0 |
 | <a name="requirement_kubernetes"></a> [kubernetes](#requirement\_kubernetes) | >= 2.35.0 |

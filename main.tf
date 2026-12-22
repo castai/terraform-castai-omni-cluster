@@ -201,10 +201,10 @@ locals {
 
   omni_connect_aks_helm_values = {
     controlPlane = merge(
-      try(trimspace(coalesce(var.omni_connect.storage_provider, local.storage_provider)), "") == "" ? {} : {
+      try(trimspace(var.omni_connect.storage_provider != null ? var.omni_connect.storage_provider : local.storage_provider), "") == "" ? {} : {
         postgres = {
           persistence = {
-            storageClass = coalesce(var.omni_connect.storage_provider, local.storage_provider)
+            storageClass = var.omni_connect.storage_provider != null ? var.omni_connect.storage_provider : local.storage_provider
           }
         }
       },

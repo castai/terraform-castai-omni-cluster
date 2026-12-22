@@ -17,10 +17,10 @@ locals {
           aws = true
         }
       } : {},
-      try(trimspace(coalesce(var.omni_connect.storage_provider, var.storage_provider)), "") == "" ? {} : {
+      try(trimspace(var.omni_connect.storage_provider != null ? var.omni_connect.storage_provider : var.storage_provider), "") == "" ? {} : {
         postgres = {
           persistence = {
-            storageClass = coalesce(var.omni_connect.storage_provider, var.storage_provider)
+            storageClass = var.omni_connect.storage_provider != null ? var.omni_connect.storage_provider : var.storage_provider
           }
         }
       }

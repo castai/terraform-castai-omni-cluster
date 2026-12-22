@@ -35,8 +35,9 @@ module "castai_omni_cluster" {
 
   skip_helm = var.skip_helm
 
-  install_omni_connect = var.install_omni_connect
-  omni_connect         = var.omni_connect
+  install_omni_connect  = var.install_omni_connect
+  kubelet_node_role_arn = var.kubelet_node_role_arn
+  omni_connect          = var.omni_connect
 }
 
 module "castai_omni_edge_location_aws" {

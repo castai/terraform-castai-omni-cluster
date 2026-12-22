@@ -6,6 +6,7 @@ variable "cluster_name" {
 variable "kubelet_node_role_arn" {
   description = "Resolved AWS IAM role ARN for the external EKS edge-kubelet identity"
   type        = string
+  nullable    = false
 
   validation {
     condition     = trimspace(var.kubelet_node_role_arn) != ""
