@@ -141,8 +141,8 @@ run "enabled_eks" {
   }
 
   assert {
-    condition     = output.omni_connect_release.namespace == "castai-agent"
-    error_message = "Omni-Connect must use the standard CAST AI component namespace by default"
+    condition     = output.omni_connect_release.namespace == "castai-omni"
+    error_message = "Omni-Connect must use the configured default namespace"
   }
 }
 
@@ -155,13 +155,81 @@ run "enabled_custom_namespace" {
   }
 
   assert {
-    condition     = kubernetes_namespace_v1.omni.metadata[0].name == "platform-omni"
+    condition     = kubernetes_namespace_v1.omni[0].metadata[0].name == "platform-omni"
     error_message = "The configured namespace must be used for the Omni-Connect resources"
   }
 
   assert {
     condition     = output.omni_connect_release.namespace == "platform-omni"
     error_message = "The configured namespace must be returned with the Omni-Connect release"
+  }
+}
+
+run "reuse_existing_namespace" {
+  command = plan
+
+  variables {
+    create_namespace = false
+    namespace        = "platform-omni"
+  }
+
+  assert {
+    condition     = length(kubernetes_namespace_v1.omni) == 0 && length(data.kubernetes_namespace_v1.omni) == 1
+    error_message = "An existing namespace must be read without creating a managed namespace"
+  }
+
+  assert {
+    condition     = data.kubernetes_namespace_v1.omni[0].metadata[0].name == "platform-omni"
+    error_message = "The data source must read the configured existing namespace"
+  }
+
+  assert {
+    condition     = kubernetes_secret_v1.api_token.metadata[0].namespace == "platform-omni"
+    error_message = "The Omni Secret must be created in the existing namespace"
+  }
+
+  assert {
+    condition     = helm_release.omni_agent[0].namespace == "platform-omni"
+    error_message = "The Omni Agent must be installed in the existing namespace"
+  }
+
+  assert {
+    condition     = kubernetes_labels.castai_agent_ns_offloading_label[0].metadata[0].name == "castai-agent"
+    error_message = "The Omni scheduling label must continue to target the CAST AI agent namespace"
+  }
+}
+
+run "create_namespace_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(kubernetes_namespace_v1.omni) == 1 && length(data.kubernetes_namespace_v1.omni) == 0
+    error_message = "The default must preserve namespace creation for backward compatibility"
+  }
+}
+
+run "reuse_castai_agent_namespace_for_omni_connect" {
+  command = plan
+
+  variables {
+    install_omni_connect = true
+    create_namespace     = false
+    namespace            = "castai-agent"
+  }
+
+  assert {
+    condition     = length(kubernetes_namespace_v1.omni) == 0 && length(data.kubernetes_namespace_v1.omni) == 1
+    error_message = "Omni-Connect must be able to reuse the existing CAST AI agent namespace"
+  }
+
+  assert {
+    condition     = output.omni_connect_release.namespace == "castai-agent"
+    error_message = "Omni-Connect must be installed alongside the other CAST AI components"
+  }
+
+  assert {
+    condition     = kubernetes_secret_v1.api_token.metadata[0].namespace == "castai-agent"
+    error_message = "The Omni-Connect Secret must use the existing CAST AI agent namespace"
   }
 }
 

@@ -134,7 +134,22 @@ resource "terraform_data" "omni_connect_configuration" {
   }
 }
 
+moved {
+  from = kubernetes_namespace_v1.omni
+  to   = kubernetes_namespace_v1.omni[0]
+}
+
 resource "kubernetes_namespace_v1" "omni" {
+  count = var.create_namespace ? 1 : 0
+
+  metadata {
+    name = local.omni_namespace
+  }
+}
+
+data "kubernetes_namespace_v1" "omni" {
+  count = var.create_namespace ? 0 : 1
+
   metadata {
     name = local.omni_namespace
   }
@@ -151,7 +166,7 @@ resource "kubernetes_secret_v1" "api_token" {
     "CASTAI_AGENT_TOKEN" = var.api_token
   }
 
-  depends_on = [kubernetes_namespace_v1.omni]
+  depends_on = [kubernetes_namespace_v1.omni, data.kubernetes_namespace_v1.omni]
 }
 
 module "omni_connect" {
@@ -166,6 +181,7 @@ module "omni_connect" {
 
   depends_on = [
     kubernetes_namespace_v1.omni,
+    data.kubernetes_namespace_v1.omni,
     terraform_data.omni_connect_configuration,
   ]
 }
@@ -231,7 +247,7 @@ resource "kubernetes_config_map_v1" "helm_values" {
     } : {},
   )
 
-  depends_on = [kubernetes_namespace_v1.omni]
+  depends_on = [kubernetes_namespace_v1.omni, data.kubernetes_namespace_v1.omni]
 }
 
 resource "kubernetes_labels" "castai_agent_ns_offloading_label" {
