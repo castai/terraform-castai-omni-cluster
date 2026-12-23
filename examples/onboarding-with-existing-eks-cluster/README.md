@@ -7,7 +7,8 @@ This example installs the existing Omni/Liqo resources and can optionally deploy
 The installation is disabled by default. Enable it only with an explicit compatible chart and image selection:
 
 ```hcl
-install_omni_connect = true
+install_omni_connect  = true
+kubelet_node_role_arn = "arn:aws:iam::<account-id>:role/<edge-kubelet-role>"
 omni_connect = {
   chart = {
     repository = "oci://<chart-registry>"
@@ -25,7 +26,7 @@ omni_connect = {
 }
 ```
 
-EKS uses virtual nodes and kubelet proxy token authentication by default. Keep virtual nodes enabled unless your Kubernetes fabric CIDR is routed correctly in the VPC. Use `storage_provider` when the default `gp3` storage class is unsuitable, and `kubelet_aws` for EKS-specific authentication. The control plane is exposed with a LoadBalancer; set `public_url` only to override the externally reachable address.
+The role must be the purpose-built identity used by external edge Kubelets, with a matching EKS access entry; it is not the cluster-onboarding or VM-provisioning role. EKS uses virtual nodes and kubelet proxy token authentication by default. Keep virtual nodes enabled unless your Kubernetes fabric CIDR is routed correctly in the VPC. Use `storage_provider` when the default `gp3` storage class is unsuitable, and `kubelet_aws` for advanced EKS-specific authentication overrides. The control plane is exposed with a LoadBalancer; set `public_url` only to override the externally reachable address.
 
 ## Verification
 

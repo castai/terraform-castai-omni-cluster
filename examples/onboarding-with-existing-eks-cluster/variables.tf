@@ -66,6 +66,12 @@ variable "install_omni_connect" {
   default     = false
 }
 
+variable "kubelet_node_role_arn" {
+  description = "AWS IAM role ARN for the external EKS edge-kubelet identity. Required when install_omni_connect is true."
+  type        = string
+  default     = null
+}
+
 variable "omni_connect" {
   description = "Omni-Connect chart and node-agent configuration"
   type = object({

@@ -134,7 +134,7 @@ module "castai_edge_location" {
 
   edge_configurations = {
     default = {
-      name               = "ubuntu-24-04"
+      name = "ubuntu-24-04"
       #image_id           = module.edge.image_id
       boot_disk_size_gib = 150
       tags = {
