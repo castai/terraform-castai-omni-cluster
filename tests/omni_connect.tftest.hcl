@@ -40,7 +40,7 @@ run "disabled_by_default" {
   command = plan
 
   assert {
-    condition     = length(module.omni_connect_eks) == 0 && length(module.omni_connect_gke) == 0 && length(helm_release.omni_connect) == 0
+    condition     = length(module.omni_connect_eks) == 0 && length(module.omni_connect_gke) == 0 && length(module.omni_connect_aks) == 0 && length(helm_release.omni_connect) == 0
     error_message = "Omni-Connect must not be installed when opt-in is absent"
   }
 
@@ -95,7 +95,7 @@ run "enabled_eks" {
   }
 
   assert {
-    condition     = length(module.omni_connect_eks) == 1 && length(module.omni_connect_gke) == 0 && length(helm_release.omni_connect) == 1
+    condition     = length(module.omni_connect_eks) == 1 && length(module.omni_connect_gke) == 0 && length(module.omni_connect_aks) == 0 && length(helm_release.omni_connect) == 1
     error_message = "EKS opt-in should instantiate only the EKS values module and one Helm release"
   }
 
@@ -198,7 +198,7 @@ run "enabled_gke" {
   }
 
   assert {
-    condition     = length(module.omni_connect_gke) == 1 && length(module.omni_connect_eks) == 0
+    condition     = length(module.omni_connect_gke) == 1 && length(module.omni_connect_eks) == 0 && length(module.omni_connect_aks) == 0
     error_message = "GKE opt-in must instantiate only the GKE values module"
   }
 
@@ -227,8 +227,8 @@ run "enabled_aks" {
   }
 
   assert {
-    condition     = length(module.omni_connect_eks) == 0 && length(module.omni_connect_gke) == 0 && length(helm_release.omni_connect) == 1
-    error_message = "AKS must retain the common Omni-Connect installation without EKS or GKE modules"
+    condition     = length(module.omni_connect_eks) == 0 && length(module.omni_connect_gke) == 0 && length(module.omni_connect_aks) == 1 && length(helm_release.omni_connect) == 1
+    error_message = "AKS opt-in must instantiate only the AKS values module and one Helm release"
   }
 
   assert {
@@ -658,7 +658,7 @@ run "enabled_aks_empty_storage_provider" {
   }
 
   assert {
-    condition     = !contains(keys(yamldecode(helm_release.omni_connect[0].values[0]).controlPlane), "postgres")
+    condition     = !contains(keys(module.omni_connect_aks[0].helm_values.controlPlane), "postgres")
     error_message = "An explicitly empty AKS storage provider must suppress the inherited PostgreSQL storage class"
   }
 }

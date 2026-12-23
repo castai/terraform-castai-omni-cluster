@@ -182,47 +182,29 @@ module "omni_connect_gke" {
   depends_on = [terraform_data.omni_connect_configuration]
 }
 
+module "omni_connect_aks" {
+  count  = var.install_omni_connect && var.k8s_provider == "aks" ? 1 : 0
+  source = "./modules/omni-connect-aks"
+
+  storage_provider = local.storage_provider
+  omni_connect = { for key, value in var.omni_connect : key => value
+    if contains(["storage_provider", "virtual_nodes", "workload_identity_aws", "kubelet_aws"], key)
+  }
+
+  depends_on = [terraform_data.omni_connect_configuration]
+}
+
 locals {
   omni_connect_provider_helm_values = merge(
     { for v in module.omni_connect_eks : "eks" => v.helm_values },
     { for v in module.omni_connect_gke : "gke" => v.helm_values },
+    { for v in module.omni_connect_aks : "aks" => v.helm_values },
   )
 
-  omni_connect_aks_kubelet_aws = {
-    for key, value in {
-      nodeRoleARN    = try(var.omni_connect.kubelet_aws.node_role_arn, null)
-      clusterName    = try(var.omni_connect.kubelet_aws.cluster_name, null)
-      usernamePrefix = try(var.omni_connect.kubelet_aws.username_prefix, null)
-      servingSigner  = try(var.omni_connect.kubelet_aws.serving_signer, null)
-      rbacGroup      = try(var.omni_connect.kubelet_aws.rbac_group, null)
-      nodeIdentity   = try(var.omni_connect.kubelet_aws.node_identity, null)
-    } : key => value if value != null
-  }
-
-  omni_connect_aks_helm_values = {
-    controlPlane = merge(
-      try(trimspace(var.omni_connect.storage_provider != null ? var.omni_connect.storage_provider : local.storage_provider), "") == "" ? {} : {
-        postgres = {
-          persistence = {
-            storageClass = var.omni_connect.storage_provider != null ? var.omni_connect.storage_provider : local.storage_provider
-          }
-        }
-      },
-      coalesce(try(var.omni_connect.workload_identity_aws, null), false) ? { workloadIdentity = { aws = true } } : {},
-    )
-    omninet = merge(
-      {
-        virtualNodes          = coalesce(try(var.omni_connect.virtual_nodes, null), false)
-        kubeletProxyTokenAuth = false
-      },
-      length(local.omni_connect_aks_kubelet_aws) == 0 ? {} : { kubeletAWS = local.omni_connect_aks_kubelet_aws },
-    )
-  }
-
-  omni_connect_selected_helm_values = merge(
-    local.omni_connect_aks_helm_values,
-    lookup(local.omni_connect_provider_helm_values, var.k8s_provider, {}),
-  )
+  omni_connect_selected_helm_values = lookup(local.omni_connect_provider_helm_values, var.k8s_provider, {
+    controlPlane = {}
+    omninet      = {}
+  })
 
   omni_connect_helm_values = var.omni_connect == null ? null : {
     castai = merge(

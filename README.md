@@ -48,7 +48,7 @@ This module creates the necessary Kubernetes resources for CAST AI Omni:
 
 Set `install_omni_connect = true` to install the self-hosted Omni-Connect control plane and its CRDs **instead of omni-agent**. Omni-Agent and Omni-Connect are mutually exclusive. In this mode the module registers the cluster with `provisioning_mode = "NATIVE"`, does not send `omni_agent_version`, and emits no omni-agent Helm or GitOps entries. This option defaults to `false`, preserving existing module configurations and `VIRTUALNODE` registration. Chart and agent images are explicitly required when enabling the feature. EKS uses virtual nodes by default; GKE and AKS do not inherit EKS-only settings.
 
-The root module owns the common Helm release and GitOps resources. `modules/omni-connect-eks` and `modules/omni-connect-gke` compute provider-specific values; they are internal implementation details and are not separate installation entry points. AKS retains the common Omni-Connect configuration without a provider-specific submodule.
+The root module owns the common Helm release and GitOps resources. `modules/omni-connect-eks`, `modules/omni-connect-gke`, and `modules/omni-connect-aks` compute provider-specific values; they are internal implementation details and are not separate installation entry points.
 
 ```hcl
 install_omni_connect = true
@@ -580,6 +580,7 @@ MIT
 | <a name="module_liqo_helm_values_aks"></a> [liqo\_helm\_values\_aks](#module\_liqo\_helm\_values\_aks) | ./modules/aks | n/a |
 | <a name="module_liqo_helm_values_eks"></a> [liqo\_helm\_values\_eks](#module\_liqo\_helm\_values\_eks) | ./modules/eks | n/a |
 | <a name="module_liqo_helm_values_gke"></a> [liqo\_helm\_values\_gke](#module\_liqo\_helm\_values\_gke) | ./modules/gke | n/a |
+| <a name="module_omni_connect_aks"></a> [omni\_connect\_aks](#module\_omni\_connect\_aks) | ./modules/omni-connect-aks | n/a |
 | <a name="module_omni_connect_eks"></a> [omni\_connect\_eks](#module\_omni\_connect\_eks) | ./modules/omni-connect-eks | n/a |
 | <a name="module_omni_connect_gke"></a> [omni\_connect\_gke](#module\_omni\_connect\_gke) | ./modules/omni-connect-gke | n/a |
 
